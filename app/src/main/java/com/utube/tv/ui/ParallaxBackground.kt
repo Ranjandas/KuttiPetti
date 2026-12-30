@@ -64,6 +64,18 @@ enum class ParallaxTheme(
         raySecondary = Color(0xFFBAE6FD),
         moteColor = Color(0xFFFFFFFF),
         scrimBottom = Color(0xFF06202B)
+    ),
+    MEADOW(
+        id = "meadow",
+        displayName = "Meadow",
+        emoji = "🌼",
+        layer1Res = R.drawable.meadow_layer1_bg,
+        layer2Res = R.drawable.meadow_layer2_mid,
+        baseColor = Color(0xFF14532D),
+        rayPrimary = Color(0xFFFEF9C3),
+        raySecondary = Color(0xFFECFCCB),
+        moteColor = Color(0xFFFEF08A),
+        scrimBottom = Color(0xFF0B2914)
     );
 
     companion object {

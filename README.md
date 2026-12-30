@@ -23,7 +23,7 @@ Regular YouTube makes it nearly impossible to stop autoplay rabbit holes, ads, a
 
 - **Zero ads, zero recommendations, zero rabbit holes** — kids only see the videos you chose for them.
 - **No separate server or NAS required** — everything lives inside the TV app, including the embedded remote Web UI and video downloader.
-- **Made to feel alive, not sterile** — layered 2.5D parallax nature themes (**Enchanted Forest** & **Sunny Beach**) with friendly woodland wildlife and **Ollie the Owl** encouraging healthy screen-time balance.
+- **Made to feel alive, not sterile** — layered 2.5D parallax nature themes (**Enchanted Forest**, **Sunny Beach**, & **Wildflower Meadow**) with friendly wildlife and **Ollie the Owl** encouraging healthy screen-time balance.
 
 ---
 

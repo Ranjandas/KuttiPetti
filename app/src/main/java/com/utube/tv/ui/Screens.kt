@@ -146,7 +146,8 @@ fun ProfilePickerScreen(
             UTubeBrandLogo(iconSize = 44.dp, fontSize = 28.sp)
 
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                val nextTheme = if (currentTheme == ParallaxTheme.FOREST) ParallaxTheme.BEACH else ParallaxTheme.FOREST
+                val themes = ParallaxTheme.entries
+                val nextTheme = themes[(themes.indexOf(currentTheme) + 1) % themes.size]
                 GlassActionPill(
                     text = "${currentTheme.emoji} ${currentTheme.displayName}",
                     onClick = { app.settings.setTheme(nextTheme.id) }

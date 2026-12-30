@@ -449,9 +449,10 @@
 
           <div class="card">
             <h3>TV Nature Theme (2.5D Parallax)</h3>
-            <div class="grid2">
-              <button class="btn-sec" style="${appState.selectedTheme === 'forest' ? 'background:var(--accent);color:#022c22;border-color:var(--accent);' : ''}" onclick="setTheme('forest')">🌲 Enchanted Forest</button>
-              <button class="btn-sec" style="${appState.selectedTheme === 'beach' ? 'background:var(--accent);color:#022c22;border-color:var(--accent);' : ''}" onclick="setTheme('beach')">🏖️ Sunny Beach</button>
+            <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;">
+              <button class="btn-sec" style="${appState.selectedTheme === 'forest' ? 'background:var(--accent);color:#022c22;border-color:var(--accent);' : ''}" onclick="setTheme('forest')">🌲 Forest</button>
+              <button class="btn-sec" style="${appState.selectedTheme === 'beach' ? 'background:var(--accent);color:#022c22;border-color:var(--accent);' : ''}" onclick="setTheme('beach')">🏖️ Beach</button>
+              <button class="btn-sec" style="${appState.selectedTheme === 'meadow' ? 'background:var(--accent);color:#022c22;border-color:var(--accent);' : ''}" onclick="setTheme('meadow')">🌼 Meadow</button>
             </div>
           </div>
 
