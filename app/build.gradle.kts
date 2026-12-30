@@ -15,17 +15,37 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = (project.findProperty("appVersionCode") as String?)?.toIntOrNull() ?: 1
-        versionName = (project.findProperty("appVersionName") as String?) ?: "1.0.0"
+        versionName = (project.findProperty("appVersionName") as String?) ?: "0.1.0"
 
-        // Target Google TV Streamer ABI to keep APK lean (~65 MB instead of ~180 MB)
+        // Target Google TV Streamer ABI to keep APK lean (~70 MB instead of ~180 MB)
         ndk {
             abiFilters += listOf("armeabi-v7a")
+        }
+    }
+
+    val releaseStoreFile = System.getenv("RELEASE_STORE_FILE")?.let { file(it) }
+        ?: file("${rootDir}/.toolchain/signing/kuttipetti-release.jks")
+    val hasReleaseKeystore = releaseStoreFile.exists()
+
+    signingConfigs {
+        if (hasReleaseKeystore) {
+            create("release") {
+                storeFile = releaseStoreFile
+                storePassword = System.getenv("RELEASE_STORE_PASSWORD") ?: ""
+                keyAlias = System.getenv("RELEASE_KEY_ALIAS") ?: "kuttipetti"
+                keyPassword = System.getenv("RELEASE_KEY_PASSWORD") ?: ""
+            }
         }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
+            signingConfig = if (hasReleaseKeystore && !System.getenv("RELEASE_STORE_PASSWORD").isNullOrBlank()) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

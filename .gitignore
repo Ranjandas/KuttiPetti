@@ -1,6 +1,8 @@
 # Local toolchain & SDK (self-contained, do not commit)
 .toolchain/
 local.properties
+*.jks
+*.keystore
 
 # Gradle & Android build outputs
 .gradle/
