@@ -842,6 +842,14 @@ fun AboutQrDialog(
         }
     }
 
+    // Guard against a lingering OK/Enter KeyUp leaking into Exit App when the
+    // dialog opens mid-hold on the Google TV remote.
+    var dialogReady by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(450)
+        dialogReady = true
+    }
+
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -1059,12 +1067,12 @@ fun AboutQrDialog(
 
                         Surface(
                             color = if (exitFocused) Color(0xFFBE123C) else Color(0xFF9F1239),
-                            shape = RoundedCornerShape(12.dp),
+                            shape = CircleShape,
                             border = BorderStroke(if (exitFocused) 2.dp else 1.dp, if (exitFocused) Color(0xFFFDE047) else Color.White.copy(alpha = 0.2f)),
                             modifier = Modifier
                                 .onFocusChanged { exitFocused = it.isFocused }
                                 .focusable()
-                                .clickable { onExitApp() }
+                                .clickable(enabled = dialogReady) { onExitApp() }
                         ) {
                             Text(
                                 "Exit App",
@@ -1080,12 +1088,12 @@ fun AboutQrDialog(
 
                         Surface(
                             color = Color.White.copy(alpha = if (closeFocused) 0.28f else 0.14f),
-                            shape = RoundedCornerShape(12.dp),
+                            shape = CircleShape,
                             border = BorderStroke(if (closeFocused) 2.dp else 1.dp, if (closeFocused) Color(0xFFFDE047) else Color.White.copy(alpha = 0.25f)),
                             modifier = Modifier
                                 .onFocusChanged { closeFocused = it.isFocused }
                                 .focusable()
-                                .clickable { onDismiss() }
+                                .clickable(enabled = dialogReady) { onDismiss() }
                         ) {
                             Text(
                                 "Close",
@@ -1110,10 +1118,10 @@ private fun GlassActionPill(text: String, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     Surface(
         color = Color.Black.copy(alpha = if (focused) 0.72f else 0.48f),
-        shape = RoundedCornerShape(12.dp),
+        shape = CircleShape,
         border = BorderStroke(
             width = if (focused) 2.dp else 1.dp,
-            color = if (focused) Color(0xFFFDE047) else Color.White.copy(alpha = 0.25f)
+            color = if (focused) Color(0xFFFDE047) else Color.White.copy(alpha = 0.28f)
         ),
         modifier = Modifier
             .onFocusChanged { focused = it.isFocused }
@@ -1126,7 +1134,9 @@ private fun GlassActionPill(text: String, onClick: () -> Unit) {
             fontSize = 12.sp,
             fontFamily = NunitoFont,
             fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp)
         )
     }
 }
@@ -1137,12 +1147,13 @@ private fun ParentGatePill(onTriggered: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     var holdProgress by remember { mutableFloatStateOf(0f) }
     var holdJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var triggeredForPress by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     fun startHold() {
-        if (holdJob?.isActive == true) return
+        if (holdJob?.isActive == true || triggeredForPress) return
         holdJob = scope.launch {
-            val totalMs = 750L
+            val totalMs = 700L
             val stepMs = 30L
             var elapsed = 0L
             while (elapsed < totalMs) {
@@ -1151,6 +1162,7 @@ private fun ParentGatePill(onTriggered: () -> Unit) {
                 holdProgress = (elapsed.toFloat() / totalMs).coerceIn(0f, 1f)
             }
             holdProgress = 0f
+            triggeredForPress = true
             onTriggered()
         }
     }
@@ -1163,16 +1175,19 @@ private fun ParentGatePill(onTriggered: () -> Unit) {
 
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(12.dp))
+            .clip(CircleShape)
             .background(Color.Black.copy(alpha = if (focused) 0.72f else 0.48f))
             .border(
                 width = if (focused) 2.dp else 1.dp,
-                color = if (focused) Color(0xFFFDE047) else Color.White.copy(alpha = 0.25f),
-                shape = RoundedCornerShape(12.dp)
+                color = if (focused) Color(0xFFFDE047) else Color.White.copy(alpha = 0.28f),
+                shape = CircleShape
             )
             .onFocusChanged {
                 focused = it.isFocused
-                if (!it.isFocused) cancelHold()
+                if (!it.isFocused) {
+                    cancelHold()
+                    triggeredForPress = false
+                }
             }
             .onKeyEvent { event ->
                 val isSelectKey = event.key == Key.DirectionCenter ||
@@ -1183,12 +1198,16 @@ private fun ParentGatePill(onTriggered: () -> Unit) {
                 when (event.type) {
                     KeyEventType.KeyDown -> {
                         if (event.nativeKeyEvent.repeatCount == 0) {
+                            triggeredForPress = false
                             startHold()
                         }
+                        // Always consume repeated KeyDown so holding past 700ms never
+                        // triggers a second action or leaks into a newly opened dialog.
                         true
                     }
                     KeyEventType.KeyUp -> {
                         cancelHold()
+                        triggeredForPress = false
                         true
                     }
                     else -> false
@@ -1197,10 +1216,14 @@ private fun ParentGatePill(onTriggered: () -> Unit) {
             .focusable()
             .combinedClickable(
                 onClick = {}, // Short press ignored so kids don't accidentally open it
-                onLongClick = onTriggered
+                onLongClick = {
+                    if (!triggeredForPress) {
+                        triggeredForPress = true
+                        onTriggered()
+                    }
+                }
             )
     ) {
-        // Subtle green fill bar shows progress while holding OK on the TV remote
         if (holdProgress > 0f) {
             Box(
                 modifier = Modifier
@@ -1211,7 +1234,7 @@ private fun ParentGatePill(onTriggered: () -> Unit) {
                     modifier = Modifier
                         .fillMaxHeight()
                         .fillMaxWidth(holdProgress)
-                        .background(Color(0xFF10B981).copy(alpha = 0.55f))
+                        .background(Color(0xFF10B981).copy(alpha = 0.58f))
                 )
             }
         }
@@ -1219,8 +1242,11 @@ private fun ParentGatePill(onTriggered: () -> Unit) {
             text = if (holdProgress > 0f) "🔓 Keep holding..." else "🔒 Hold for Parent",
             color = Color.White,
             fontSize = 12.sp,
+            fontFamily = NunitoFont,
             fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp)
         )
     }
 }

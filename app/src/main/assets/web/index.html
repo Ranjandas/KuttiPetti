@@ -2,137 +2,278 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0B4F3B" id="themeColorMeta" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" href="/logo.webp" type="image/webp" />
+  <link rel="apple-touch-icon" href="/logo.webp" />
   <title>KuttiPetti Remote</title>
   <style>
+    @font-face {
+      font-family: 'Fredoka';
+      src: url('/fonts/fredoka.ttf') format('truetype');
+      font-weight: 400 700;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: 'Nunito';
+      src: url('/fonts/nunito.ttf') format('truetype');
+      font-weight: 400 800;
+      font-display: swap;
+    }
+
     :root {
-      --bg: #07130d;
-      --card: #0f2219;
-      --surface: #163024;
-      --border: #254736;
-      --text: #ecfdf5;
-      --muted: #9ec5b0;
-      --accent: #10b981;
-      --accent-dark: #059669;
-      --warn: #fbbf24;
-      --danger: #f43f5e;
+      --bg-top: #0B4F3B;
+      --bg: #071912;
+      --card: rgba(14, 38, 28, 0.88);
+      --surface: rgba(22, 54, 40, 0.90);
+      --border: rgba(110, 231, 183, 0.20);
+      --text: #FFFBEB;
+      --muted: #A7D4BE;
+      --accent: #34D399;
+      --accent-ink: #022C22;
+      --gold: #FDE047;
+      --warn: #FBBF24;
+      --danger: #FB7185;
     }
-    * { box-sizing: border-box; }
+    body[data-theme="beach"] {
+      --bg-top: #0A4D68;
+      --bg: #051E29;
+      --card: rgba(10, 42, 58, 0.88);
+      --surface: rgba(16, 62, 82, 0.90);
+      --border: rgba(125, 211, 252, 0.24);
+      --muted: #9FD4EB;
+      --accent: #38BDF8;
+      --accent-ink: #06202B;
+    }
+    body[data-theme="meadow"] {
+      --bg-top: #1E5631;
+      --bg: #0B1F11;
+      --card: rgba(19, 48, 27, 0.88);
+      --surface: rgba(31, 70, 39, 0.90);
+      --border: rgba(190, 242, 100, 0.24);
+      --muted: #B6DDA5;
+      --accent: #A3E635;
+      --accent-ink: #0F2909;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body { height: 100%; margin: 0; }
     body {
-      margin: 0;
-      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      background: var(--bg);
+      font-family: 'Nunito', system-ui, -apple-system, sans-serif;
+      background:
+        radial-gradient(ellipse 90% 45% at 50% -8%, var(--bg-top), transparent 72%),
+        var(--bg);
+      background-attachment: fixed;
       color: var(--text);
-      padding-bottom: 40px;
+      padding-bottom: calc(88px + env(safe-area-inset-bottom));
     }
-    .container { max-width: 560px; margin: 0 auto; padding: 14px; }
-    header {
-      display: flex; align-items: center; justify-content: space-between;
-      padding: 10px 4px 14px;
+
+    /* Sticky Native App Top Bar */
+    .app-bar {
+      position: sticky; top: 0; z-index: 30;
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      background: rgba(5, 18, 12, 0.72);
+      border-bottom: 1px solid var(--border);
+      padding: calc(10px + env(safe-area-inset-top)) 16px 10px;
     }
-    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; }
-    .logo {
-      width: 34px; height: 34px; border-radius: 10px; background: var(--accent);
-      color: #022c22; display: inline-flex; align-items: center; justify-content: center;
-      font-weight: 800; font-size: 14px;
+    .app-bar-inner {
+      max-width: 560px; margin: 0 auto;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
     }
-    .pill {
-      font-size: 12px; padding: 4px 10px; border-radius: 999px;
-      background: rgba(16,185,129,0.16); color: #6ee7b7; border: 1px solid rgba(16,185,129,0.35);
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand img {
+      width: 38px; height: 38px; border-radius: 11px;
+      border: 1.5px solid rgba(253, 230, 138, 0.75);
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
     }
-    .tabs {
-      display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px;
-      background: var(--card); padding: 5px; border-radius: 14px; border: 1px solid var(--border);
-      margin-bottom: 14px;
+    .brand-word {
+      font-family: 'Fredoka', system-ui, sans-serif;
+      font-size: 21px; font-weight: 700; letter-spacing: 0.3px; line-height: 1;
     }
-    .tab {
-      border: 0; background: transparent; color: var(--muted); font-size: 13px;
-      font-weight: 600; padding: 9px 4px; border-radius: 10px; cursor: pointer;
+    .brand-word .k { color: var(--gold); }
+    .brand-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+    .status-pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      font-size: 11px; font-weight: 700; padding: 5px 11px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid var(--border);
+      color: var(--text);
     }
-    .tab.active { background: var(--accent); color: #022c22; }
+    .dot {
+      width: 7px; height: 7px; border-radius: 50%; background: var(--accent);
+      box-shadow: 0 0 8px var(--accent);
+    }
+    .dot.off { background: var(--danger); box-shadow: none; }
+
+    /* Main Scroll Stage */
+    .container { max-width: 560px; margin: 0 auto; padding: 14px 14px 8px; }
     .card {
-      background: var(--card); border: 1px solid var(--border);
-      border-radius: 16px; padding: 14px; margin-bottom: 12px;
+      background: var(--card);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 15px;
+      margin-bottom: 12px;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.25);
+      animation: fadeUp 0.2s ease;
     }
-    .card h3 { margin: 0 0 10px; font-size: 14px; }
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .card h3 {
+      margin: 0 0 10px;
+      font-family: 'Fredoka', system-ui, sans-serif;
+      font-size: 16px; font-weight: 700; color: var(--text);
+    }
+
     .row { display: flex; gap: 8px; align-items: center; }
     .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
     input, select {
       width: 100%; background: var(--surface); color: var(--text);
-      border: 1px solid var(--border); border-radius: 10px; padding: 10px 11px;
-      font-size: 14px; outline: none;
+      border: 1px solid var(--border); border-radius: 999px;
+      padding: 10px 14px; font-family: inherit; font-size: 14px; outline: none;
     }
-    input:focus, select:focus { border-color: var(--accent); }
+    input[type="number"] { border-radius: 14px; padding: 7px 10px; }
+    select { border-radius: 14px; padding: 9px 11px; }
+    input:focus, select:focus { border-color: var(--gold); }
+
     button.btn {
-      border: 0; border-radius: 10px; padding: 10px 14px; font-size: 13px;
-      font-weight: 700; cursor: pointer; background: var(--accent); color: #022c22;
-      white-space: nowrap;
+      border: 0; border-radius: 999px; padding: 10px 18px;
+      font-family: inherit; font-size: 13px; font-weight: 800;
+      cursor: pointer; background: var(--accent); color: var(--accent-ink);
+      white-space: nowrap; transition: transform 0.1s ease, opacity 0.15s;
     }
-    button.btn:disabled { opacity: 0.5; }
+    button.btn:active { transform: scale(0.96); }
+    button.btn:disabled { opacity: 0.55; }
     button.btn-sec {
       border: 1px solid var(--border); background: var(--surface); color: var(--text);
-      border-radius: 10px; padding: 7px 11px; font-size: 12px; font-weight: 600; cursor: pointer;
+      border-radius: 999px; padding: 8px 12px;
+      font-family: inherit; font-size: 12px; font-weight: 700; cursor: pointer;
+    }
+    button.btn-sec.selected {
+      background: var(--accent); color: var(--accent-ink); border-color: var(--accent);
     }
     button.btn-del {
-      border: 0; background: rgba(244,63,94,0.16); color: #fda4af;
-      border-radius: 8px; padding: 6px 9px; font-size: 12px; cursor: pointer;
+      border: 0; background: rgba(251, 113, 133, 0.16); color: #fda4af;
+      border-radius: 999px; width: 32px; height: 32px; font-size: 13px;
+      font-weight: 700; cursor: pointer; flex-shrink: 0;
     }
+
     .avatar {
       width: 52px; height: 52px; border-radius: 50%; object-fit: cover;
-      background: var(--surface); border: 2px solid var(--accent);
+      background: var(--surface); border: 2px solid var(--gold);
       display: flex; align-items: center; justify-content: center; font-size: 24px; flex-shrink: 0;
     }
     .muted { color: var(--muted); font-size: 12px; }
     .progress-track {
-      height: 7px; border-radius: 999px; background: var(--surface); overflow: hidden; margin-top: 6px;
+      height: 7px; border-radius: 999px; background: rgba(255,255,255,0.12);
+      overflow: hidden; margin-top: 6px;
     }
-    .progress-fill { height: 100%; background: var(--accent); transition: width 0.25s; }
-    .toast {
-      position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%);
-      background: #064e3b; color: #ecfdf5; border: 1px solid var(--accent);
-      padding: 9px 16px; border-radius: 999px; font-size: 13px; font-weight: 600;
-      display: none; z-index: 50; box-shadow: 0 10px 25px rgba(0,0,0,0.45);
-    }
+    .progress-fill { height: 100%; border-radius: 999px; background: var(--accent); transition: width 0.25s; }
     .chip {
       display: inline-flex; align-items: center; gap: 6px;
-      padding: 5px 10px; border-radius: 999px; background: var(--surface);
-      border: 1px solid var(--border); font-size: 12px; margin: 3px 3px 0 0;
+      padding: 6px 12px; border-radius: 999px; background: var(--surface);
+      border: 1px solid var(--border); font-size: 12px; font-weight: 700; margin: 4px 4px 0 0;
     }
-    .bar-chart { display: flex; align-items: flex-end; gap: 6px; height: 110px; margin-top: 10px; }
+    .bar-chart { display: flex; align-items: flex-end; gap: 6px; height: 112px; margin-top: 10px; }
     .bar-col { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; gap: 4px; }
-    .bar { width: 100%; max-width: 28px; border-radius: 6px 6px 0 0; background: var(--accent); min-height: 4px; }
+    .bar { width: 100%; max-width: 28px; border-radius: 8px 8px 2px 2px; background: var(--accent); min-height: 4px; }
     .bar.over { background: var(--warn); }
     .video-item {
       display: flex; gap: 10px; align-items: center;
-      padding: 10px; border-radius: 12px; background: var(--surface);
+      padding: 10px; border-radius: 16px; background: var(--surface);
       border: 1px solid var(--border); margin-top: 8px;
     }
     .thumb {
-      width: 68px; height: 42px; border-radius: 8px; object-fit: cover;
-      background: #0a1f16; flex-shrink: 0;
+      width: 72px; height: 44px; border-radius: 10px; object-fit: cover;
+      background: rgba(0,0,0,0.3); flex-shrink: 0;
     }
-    label.small { display: block; font-size: 11px; color: var(--muted); margin-bottom: 4px; }
+    label.small { display: block; font-size: 11px; color: var(--muted); margin: 0 0 4px 4px; font-weight: 700; }
+
+    /* Fixed Bottom PWA Navigation Bar */
+    .bottom-nav {
+      position: fixed; bottom: 0; left: 0; right: 0; z-index: 40;
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      background: rgba(5, 18, 12, 0.86);
+      border-top: 1px solid var(--border);
+      padding: 8px 10px calc(10px + env(safe-area-inset-bottom));
+    }
+    .bottom-nav-inner {
+      max-width: 560px; margin: 0 auto;
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px;
+    }
+    .nav-btn {
+      border: 0; background: transparent; color: var(--muted);
+      display: flex; flex-direction: column; align-items: center; gap: 3px;
+      padding: 7px 4px; border-radius: 999px; cursor: pointer;
+      font-family: inherit; font-size: 11px; font-weight: 700;
+      transition: background 0.15s, color 0.15s;
+    }
+    .nav-btn .ico { font-size: 18px; line-height: 1; }
+    .nav-btn.active {
+      background: var(--accent); color: var(--accent-ink);
+    }
+
+    .toast {
+      position: fixed; bottom: calc(82px + env(safe-area-inset-bottom));
+      left: 50%; transform: translateX(-50%);
+      background: #064E3B; color: #ECFDF5; border: 1px solid var(--accent);
+      padding: 9px 18px; border-radius: 999px; font-size: 13px; font-weight: 700;
+      display: none; z-index: 60; box-shadow: 0 10px 25px rgba(0,0,0,0.45);
+      white-space: nowrap;
+    }
   </style>
 </head>
-<body>
-  <div class="container">
-    <header>
-      <div class="brand"><span class="logo">KP</span> KuttiPetti Remote</div>
-      <span class="pill" id="connPill">Connected</span>
-    </header>
-
-    <div class="tabs">
-      <button class="tab active" data-tab="add" onclick="setTab('add')">Add URL</button>
-      <button class="tab" data-tab="library" onclick="setTab('library')">Library</button>
-      <button class="tab" data-tab="profiles" onclick="setTab('profiles')">Profiles</button>
-      <button class="tab" data-tab="report" onclick="setTab('report')">Report</button>
+<body data-theme="forest">
+  <header class="app-bar">
+    <div class="app-bar-inner">
+      <div class="brand">
+        <img src="/logo.webp" alt="KuttiPetti" />
+        <div>
+          <div class="brand-word"><span class="k">Kutti</span>Petti</div>
+          <div class="brand-sub" id="themeLabel">Enchanted Forest</div>
+        </div>
+      </div>
+      <div class="status-pill"><span class="dot" id="connDot"></span><span id="connText">TV Live</span></div>
     </div>
+  </header>
 
+  <main class="container">
     <div id="content"></div>
-  </div>
+  </main>
+
+  <nav class="bottom-nav" aria-label="Primary">
+    <div class="bottom-nav-inner">
+      <button class="nav-btn active" data-tab="add" onclick="setTab('add')"><span class="ico">➕</span><span>Add</span></button>
+      <button class="nav-btn" data-tab="library" onclick="setTab('library')"><span class="ico">🎬</span><span>Library</span></button>
+      <button class="nav-btn" data-tab="profiles" onclick="setTab('profiles')"><span class="ico">👤</span><span>Profiles</span></button>
+      <button class="nav-btn" data-tab="report" onclick="setTab('report')"><span class="ico">🦉</span><span>Report</span></button>
+    </div>
+  </nav>
+
   <div id="toast" class="toast"></div>
 
   <script>
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/sw.js').catch(() => {});
+    }
+
+    const THEME_META = {
+      forest: { label: 'Enchanted Forest', color: '#0B4F3B' },
+      beach:  { label: 'Sunny Beach',      color: '#0A4D68' },
+      meadow: { label: 'Wildflower Meadow',color: '#1E5631' }
+    };
+
     let appState = null;
     let currentTab = 'add';
     let previewData = null;
@@ -140,7 +281,6 @@
     let dlQuality = '1080p';
     let dlCategory = 'Nature';
     let dlOwner = 'common';
-    let pollTimer = null;
 
     function toast(msg) {
       const el = document.getElementById('toast');
@@ -154,9 +294,17 @@
       return mb >= 1024 ? (mb / 1024).toFixed(1) + ' GB' : Math.round(mb) + ' MB';
     }
 
+    function applyTheme(id) {
+      const t = THEME_META[id] ? id : 'forest';
+      document.body.dataset.theme = t;
+      document.getElementById('themeLabel').textContent = THEME_META[t].label;
+      document.getElementById('themeColorMeta').setAttribute('content', THEME_META[t].color);
+    }
+
     function setTab(tab) {
       currentTab = tab;
-      document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+      document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+      window.scrollTo({ top: 0, behavior: 'smooth' });
       render();
     }
 
@@ -165,13 +313,16 @@
         const res = await fetch('/api/state');
         if (!res.ok) throw new Error('HTTP ' + res.status);
         appState = await res.json();
+        applyTheme(appState.selectedTheme);
         if (appState.categories.length && !appState.categories.includes(dlCategory)) {
           dlCategory = appState.categories[0];
         }
-        document.getElementById('connPill').textContent = 'Connected';
+        document.getElementById('connDot').classList.remove('off');
+        document.getElementById('connText').textContent = 'TV Live';
         if (shouldRender) render();
       } catch (e) {
-        document.getElementById('connPill').textContent = 'Disconnected';
+        document.getElementById('connDot').classList.add('off');
+        document.getElementById('connText').textContent = 'Offline';
       }
     }
 
@@ -214,7 +365,7 @@
           })
         });
       }
-      toast('Queued ' + previewData.items.length + ' video(s) for TV download');
+      toast('Queued ' + previewData.items.length + ' video(s)');
       previewData = null;
       urlDraft = '';
       await loadState(true);
@@ -270,6 +421,7 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ selectedTheme: themeId })
       });
+      applyTheme(themeId);
       toast('Switched TV theme');
       await loadState(true);
     }
@@ -298,7 +450,7 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name, avatarEmoji: emoji, dailyLimitMinutes: limit })
       });
-      toast('Added profile ' + name);
+      toast('Added ' + name);
       await loadState(true);
     }
 
@@ -308,7 +460,7 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ dailyLimitMinutes: Number(mins) })
       });
-      toast('Updated daily goal');
+      toast('Saved daily goal');
       await loadState(true);
     }
 
@@ -319,7 +471,7 @@
       fd.append('photo', file);
       const res = await fetch('/api/profiles/' + profileId + '/photo', { method: 'POST', body: fd });
       if (res.ok) {
-        toast('Profile photo uploaded!');
+        toast('Photo uploaded!');
         await loadState(true);
       } else {
         toast('Upload failed');
@@ -354,13 +506,13 @@
       const veryLow = free < 1024 * 1024 * 1024;
       const color = veryLow ? 'var(--danger)' : (low ? 'var(--warn)' : 'var(--accent)');
       const warnText = veryLow
-        ? '<div style="color:#fda4af;font-size:11px;margin-top:5px;">⚠️ Very low disk space on TV! Delete old videos before downloading 4K.</div>'
+        ? '<div style="color:#fda4af;font-size:11px;margin-top:5px;">⚠️ Very low disk space on TV — delete old videos first.</div>'
         : (low ? '<div style="color:#fde68a;font-size:11px;margin-top:5px;">⚠️ Under 2 GB free on TV — consider 720p/1080p.</div>' : '');
       return `
-        <div class="card" style="padding:11px 14px;">
+        <div class="card" style="padding:12px 15px;">
           <div class="row" style="justify-content:space-between;font-size:12px;">
-            <span><strong>Storage used:</strong> ${fmtMb(used)}</span>
-            <span style="color:${color};font-weight:700;">${fmtMb(free)} free</span>
+            <span><strong>TV Storage:</strong> ${fmtMb(used)} used</span>
+            <span style="color:${color};font-weight:800;">${fmtMb(free)} free</span>
           </div>
           <div class="progress-track"><div class="progress-fill" style="width:${pct}%;background:${color};"></div></div>
           ${warnText}
@@ -375,9 +527,9 @@
         const previewHtml = previewData ? `
           <div class="card">
             <h3>${previewData.isPlaylist ? 'Playlist' : 'Video'} Preview</h3>
-            <div style="font-weight:700;font-size:14px;margin-bottom:4px;">${esc(previewData.title)}</div>
-            <div class="muted" style="margin-bottom:10px;">${esc(previewData.channelName)} · ${previewData.items.length} item(s)</div>
-            <div class="grid2" style="margin-bottom:8px;">
+            <div style="font-weight:800;font-size:14px;margin-bottom:3px;">${esc(previewData.title)}</div>
+            <div class="muted" style="margin-bottom:11px;">${esc(previewData.channelName)} · ${previewData.items.length} item(s)</div>
+            <div class="grid2" style="margin-bottom:9px;">
               <div>
                 <label class="small">Assign To</label>
                 <select onchange="dlOwner=this.value">${ownerSelectOptions(dlOwner === 'common' ? null : dlOwner)}</select>
@@ -389,8 +541,8 @@
                 </select>
               </div>
             </div>
-            <div style="margin-bottom:10px;">
-              <label class="small">Video Quality</label>
+            <div style="margin-bottom:12px;">
+              <label class="small">Quality</label>
               <select onchange="dlQuality=this.value">
                 <option value="4k" ${dlQuality === '4k' ? 'selected' : ''}>4K / HDR (Best for OLED · larger file)</option>
                 <option value="1080p" ${dlQuality === '1080p' ? 'selected' : ''}>1080p Full HD (.mp4 · balanced)</option>
@@ -406,10 +558,10 @@
           <div class="card">
             <h3>Download Queue</h3>
             ${appState.jobs.map(j => `
-              <div style="margin-bottom:10px;">
+              <div style="margin-bottom:11px;">
                 <div class="row" style="justify-content:space-between;font-size:13px;">
-                  <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(j.title)}</span>
-                  <span style="font-weight:700;">${j.progress}%</span>
+                  <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700;">${esc(j.title)}</span>
+                  <span style="font-weight:800;">${j.progress}%</span>
                 </div>
                 <div class="progress-track"><div class="progress-fill" style="width:${j.progress}%;background:${j.status === 'error' ? 'var(--danger)' : 'var(--accent)'}"></div></div>
                 <div class="muted" style="margin-top:3px;">${esc(j.error || j.phase)} · ${esc(j.categoryName)} · ${esc(j.quality)}</div>
@@ -421,9 +573,9 @@
         root.innerHTML = `
           ${storageBarHtml()}
           <div class="card">
-            <h3>Paste YouTube Video or Playlist URL</h3>
+            <h3>Add YouTube Video or Playlist</h3>
             <div class="row">
-              <input id="urlInput" type="url" value="${esc(urlDraft)}" oninput="urlDraft=this.value" placeholder="https://youtube.com/watch?v=..." />
+              <input id="urlInput" type="url" value="${esc(urlDraft)}" oninput="urlDraft=this.value" placeholder="Paste YouTube URL..." />
               <button id="fetchBtn" class="btn" onclick="fetchPreview()">Fetch</button>
             </div>
           </div>
@@ -434,25 +586,25 @@
         root.innerHTML = `
           ${storageBarHtml()}
           <div class="card">
-            <div class="row" style="justify-content:space-between;">
-              <div>
-                <div style="font-weight:700;font-size:14px;">Autoplay Next Video</div>
-                <div class="muted">Off = stop &amp; return to grid after each video</div>
-              </div>
-              <input type="checkbox" style="width:20px;height:20px;" ${appState.autoplayNext ? 'checked' : ''} onchange="toggleAutoplay(this.checked)" />
-            </div>
-            <div class="row" style="justify-content:space-between;margin-top:10px;">
-              <div class="muted">Downloader engine: <strong>yt-dlp + ffmpeg</strong></div>
-              <button id="updateYtDlpBtn" class="btn-sec" onclick="updateYtDlp()">Update yt-dlp</button>
+            <h3>TV Nature Theme</h3>
+            <div class="grid3">
+              <button class="btn-sec ${appState.selectedTheme === 'forest' ? 'selected' : ''}" onclick="setTheme('forest')">🌲 Forest</button>
+              <button class="btn-sec ${appState.selectedTheme === 'beach' ? 'selected' : ''}" onclick="setTheme('beach')">🏖️ Beach</button>
+              <button class="btn-sec ${appState.selectedTheme === 'meadow' ? 'selected' : ''}" onclick="setTheme('meadow')">🌼 Meadow</button>
             </div>
           </div>
 
           <div class="card">
-            <h3>TV Nature Theme (2.5D Parallax)</h3>
-            <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;">
-              <button class="btn-sec" style="${appState.selectedTheme === 'forest' ? 'background:var(--accent);color:#022c22;border-color:var(--accent);' : ''}" onclick="setTheme('forest')">🌲 Forest</button>
-              <button class="btn-sec" style="${appState.selectedTheme === 'beach' ? 'background:var(--accent);color:#022c22;border-color:var(--accent);' : ''}" onclick="setTheme('beach')">🏖️ Beach</button>
-              <button class="btn-sec" style="${appState.selectedTheme === 'meadow' ? 'background:var(--accent);color:#022c22;border-color:var(--accent);' : ''}" onclick="setTheme('meadow')">🌼 Meadow</button>
+            <div class="row" style="justify-content:space-between;">
+              <div>
+                <div style="font-weight:800;font-size:14px;">Autoplay Next Video</div>
+                <div class="muted">Off = stop &amp; return to grid</div>
+              </div>
+              <input type="checkbox" style="width:22px;height:22px;" ${appState.autoplayNext ? 'checked' : ''} onchange="toggleAutoplay(this.checked)" />
+            </div>
+            <div class="row" style="justify-content:space-between;margin-top:12px;">
+              <div class="muted">Engine: <strong>yt-dlp + ffmpeg</strong></div>
+              <button id="updateYtDlpBtn" class="btn-sec" onclick="updateYtDlp()">Update yt-dlp</button>
             </div>
           </div>
 
@@ -469,17 +621,17 @@
 
           <div class="card">
             <h3>Curated Videos (${appState.videos.length})</h3>
-            ${appState.videos.length === 0 ? '<div class="muted">No videos downloaded yet. Use the Add URL tab!</div>' : appState.videos.map(v => `
+            ${appState.videos.length === 0 ? '<div class="muted">No videos downloaded yet. Use the Add tab!</div>' : appState.videos.map(v => `
               <div class="video-item">
                 ${v.hasThumbnail ? `<img class="thumb" src="/api/videos/${v.id}/thumb" />` : `<div class="thumb"></div>`}
                 <div style="flex:1;min-width:0;">
-                  <div style="font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(v.title)}</div>
+                  <div style="font-size:13px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(v.title)}</div>
                   <div class="muted" style="margin-bottom:5px;">${esc(v.qualityLabel)} · ${fmtMb(v.sizeBytes)}</div>
                   <div class="grid2">
-                    <select style="padding:5px;font-size:12px;" onchange="updateVideo(${v.id}, this.value === 'common' ? {makeCommon:true} : {ownerProfileId:Number(this.value)})">
+                    <select style="padding:5px 8px;font-size:12px;" onchange="updateVideo(${v.id}, this.value === 'common' ? {makeCommon:true} : {ownerProfileId:Number(this.value)})">
                       ${ownerSelectOptions(v.ownerProfileId)}
                     </select>
-                    <select style="padding:5px;font-size:12px;" onchange="updateVideo(${v.id}, {categoryName:this.value})">
+                    <select style="padding:5px 8px;font-size:12px;" onchange="updateVideo(${v.id}, {categoryName:this.value})">
                       ${appState.categories.map(c => `<option value="${esc(c)}" ${c === v.categoryName ? 'selected' : ''}>${esc(c)}</option>`).join('')}
                     </select>
                   </div>
@@ -494,19 +646,19 @@
           <div class="card">
             <h3>Kid Profiles</h3>
             ${appState.profiles.map(p => `
-              <div class="video-item" style="align-items:center;">
+              <div class="video-item">
                 ${p.hasPhoto
                   ? `<img class="avatar" src="/api/profiles/${p.id}/photo?t=${Date.now()}" />`
                   : `<div class="avatar">${esc(p.avatarEmoji)}</div>`}
                 <div style="flex:1;min-width:0;">
-                  <div style="font-weight:700;font-size:14px;">${esc(p.name)}</div>
+                  <div style="font-weight:800;font-size:14px;">${esc(p.name)}</div>
                   <div class="muted" style="margin-bottom:6px;">Today: ${p.todayMinutes}m · Goal: ${p.dailyLimitMinutes}m/day</div>
                   <div class="row">
                     <label class="btn-sec" style="cursor:pointer;display:inline-block;">
                       Upload Photo
                       <input type="file" accept="image/*" style="display:none;" onchange="uploadPhoto(${p.id}, this)" />
                     </label>
-                    <input type="number" min="10" max="240" value="${p.dailyLimitMinutes}" style="width:74px;padding:6px;font-size:12px;" onchange="updateProfileLimit(${p.id}, this.value)" title="Daily limit (minutes)" />
+                    <input type="number" min="10" max="240" value="${p.dailyLimitMinutes}" style="width:74px;font-size:12px;" onchange="updateProfileLimit(${p.id}, this.value)" title="Daily limit (minutes)" />
                   </div>
                 </div>
                 ${appState.profiles.length > 1 ? `<button class="btn-del" onclick="deleteProfile(${p.id})">✕</button>` : ''}
@@ -516,7 +668,7 @@
 
           <div class="card">
             <h3>Add New Profile</h3>
-            <div class="grid2" style="margin-bottom:8px;">
+            <div class="grid2" style="margin-bottom:9px;">
               <div>
                 <label class="small">Name</label>
                 <input id="newProfName" type="text" placeholder="e.g. Maya" />
@@ -527,7 +679,7 @@
               </div>
             </div>
             <div class="row">
-              <select id="newProfEmoji" style="width:90px;">
+              <select id="newProfEmoji" style="width:92px;">
                 <option value="🦊">🦊</option><option value="🐼">🐼</option>
                 <option value="🦁">🦁</option><option value="🐨">🐨</option>
                 <option value="🐰">🐰</option><option value="🦋">🦋</option>
@@ -543,21 +695,19 @@
           const maxBar = Math.max(p.dailyLimitMinutes, 30, ...p.weeklyMinutes);
           return `
             <div class="card">
-              <div class="row" style="justify-content:space-between;">
-                <div class="row">
-                  ${p.hasPhoto
-                    ? `<img class="avatar" style="width:38px;height:38px;" src="/api/profiles/${p.id}/photo?t=${Date.now()}" />`
-                    : `<div class="avatar" style="width:38px;height:38px;font-size:18px;">${esc(p.avatarEmoji)}</div>`}
-                  <div>
-                    <div style="font-weight:700;">${esc(p.name)}</div>
-                    <div class="muted">Today: <strong>${p.todayMinutes}m</strong> / ${p.dailyLimitMinutes}m · Week: <strong>${wk}m</strong></div>
-                  </div>
+              <div class="row">
+                ${p.hasPhoto
+                  ? `<img class="avatar" style="width:40px;height:40px;" src="/api/profiles/${p.id}/photo?t=${Date.now()}" />`
+                  : `<div class="avatar" style="width:40px;height:40px;font-size:19px;">${esc(p.avatarEmoji)}</div>`}
+                <div>
+                  <div style="font-family:'Fredoka',sans-serif;font-weight:700;font-size:16px;">${esc(p.name)}</div>
+                  <div class="muted">Today: <strong>${p.todayMinutes}m</strong> / ${p.dailyLimitMinutes}m · Week: <strong>${wk}m</strong></div>
                 </div>
               </div>
               <div class="bar-chart">
                 ${p.weeklyMinutes.map((m, i) => `
                   <div class="bar-col">
-                    <span style="font-size:10px;color:var(--muted);">${m}m</span>
+                    <span style="font-size:10px;color:var(--muted);font-weight:700;">${m}m</span>
                     <div class="bar ${m > p.dailyLimitMinutes ? 'over' : ''}" style="height:${Math.max(6, Math.round((m / maxBar) * 76))}px;"></div>
                     <span style="font-size:10px;color:var(--muted);">${esc(p.weeklyLabels[i])}</span>
                   </div>
@@ -570,7 +720,7 @@
     }
 
     loadState(true);
-    pollTimer = setInterval(() => {
+    setInterval(() => {
       if (currentTab === 'add' && appState && appState.jobs.some(j => j.status === 'queued' || j.status === 'downloading' || j.status === 'muxing')) {
         loadState(true);
       }

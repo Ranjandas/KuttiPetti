@@ -1,6 +1,7 @@
 package com.utube.tv.server
 
 import android.content.Context
+import com.utube.tv.R
 import com.utube.tv.data.AppDatabase
 import com.utube.tv.data.AppSettings
 import com.utube.tv.data.AppStorage
@@ -154,6 +155,55 @@ class EmbeddedRemoteServer(
                         appContext.assets.open("web/index.html").bufferedReader().use { it.readText() }
                     }
                     call.respondText(html, ContentType.Text.Html)
+                }
+
+                get("/logo.webp") {
+                    val bytes = withContext(Dispatchers.IO) {
+                        appContext.assets.open("web/logo.webp").use { it.readBytes() }
+                    }
+                    call.respondBytes(bytes, ContentType("image", "webp"))
+                }
+
+                get("/fonts/fredoka.ttf") {
+                    val bytes = withContext(Dispatchers.IO) {
+                        appContext.resources.openRawResource(R.font.fredoka_bold).use { it.readBytes() }
+                    }
+                    call.respondBytes(bytes, ContentType("font", "ttf"))
+                }
+
+                get("/fonts/nunito.ttf") {
+                    val bytes = withContext(Dispatchers.IO) {
+                        appContext.resources.openRawResource(R.font.nunito_bold).use { it.readBytes() }
+                    }
+                    call.respondBytes(bytes, ContentType("font", "ttf"))
+                }
+
+                get("/manifest.json") {
+                    val manifest = """
+                        {
+                          "name": "KuttiPetti Remote",
+                          "short_name": "KuttiPetti",
+                          "description": "Manage KuttiPetti kids TV videos, profiles, and themes.",
+                          "start_url": "/",
+                          "display": "standalone",
+                          "orientation": "portrait",
+                          "background_color": "#062016",
+                          "theme_color": "#0B4F3B",
+                          "icons": [
+                            { "src": "/logo.webp", "sizes": "256x256", "type": "image/webp", "purpose": "any maskable" }
+                          ]
+                        }
+                    """.trimIndent()
+                    call.respondText(manifest, ContentType.Application.Json)
+                }
+
+                get("/sw.js") {
+                    val sw = """
+                        self.addEventListener('install', (e) => self.skipWaiting());
+                        self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
+                        self.addEventListener('fetch', () => {});
+                    """.trimIndent()
+                    call.respondText(sw, ContentType.Application.JavaScript)
                 }
 
                 get("/api/state") {
