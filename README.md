@@ -32,10 +32,10 @@ Regular YouTube makes it nearly impossible to stop autoplay rabbit holes, ads, a
 | Area | What's included |
 | --- | --- |
 | **Kid Profiles** | Multiple profiles with custom **uploaded photos** (or emoji avatars), individual daily watch-time goals, and per-profile or **Common (all kids)** video assignment. |
-| **2.5D Parallax Themes** | **Enchanted Forest** & **Sunny Beach** (with animated rolling ocean waves, shoreline foam, and sunlit water shimmer) — smoothly panned by D-pad focus and gentle ambient drift. |
+| **2.5D Parallax Themes** | **Enchanted Forest**, **Sunny Beach** (with animated rolling ocean waves, shoreline foam, and sunlit water shimmer), & **Wildflower Meadow** — smoothly panned by D-pad focus and gentle ambient drift. |
 | **Watch-Time Report** | Tracks real daily & 7-day watch time per profile in Room DB. **Ollie the Owl** gives warm, encouraging feedback to celebrate balance or suggest outdoor play. |
-| **Parent Gate & Exit Lock** | Back button navigates inside the app and stops at the Profile Picker so kids can't accidentally exit. Long-press **🔒 Hold for Parent** (or press **Menu**) to open the About/QR dialog or click **Exit App**. |
-| **Embedded Phone Web UI** | Starts a local **Ktor** HTTP server **only while the About/QR dialog is open** — scan the QR code from your Android phone to manage everything on the same Wi-Fi. |
+| **Parent Gate & Exit Lock** | Back button navigates inside the app and stops at the Profile Picker so kids can't accidentally exit. Long-press the circular **🔒** button (or press **Menu**) to open the Parent & Pairing dialog or click **Exit App**. |
+| **Always-On Phone Web UI + PIN Pairing** | Runs an embedded **Ktor** HTTP server in a lightweight background Foreground Service (auto-starts on TV boot; optional Dialog-Only toggle) with **4-digit PIN pairing**. Scan the QR code once (or enter the PIN on any phone/laptop) to pair multiple parent devices and manage videos silently—even while kids are watching or the TV is in standby. |
 | **`yt-dlp` + `ffmpeg` Engine** | Bundled via [`youtubedl-android`](https://github.com/junkfood02/youtubedl-android) (`armeabi-v7a` lean build, ~70 MB). Auto-updates `yt-dlp` on startup so *Made for Kids* videos, movie clips, and playlists keep working without rebuilding the app. |
 | **4K / HDR & Disk Monitor** | Supports **4K / HDR (Best for OLED)**, **1080p**, **720p**, and **480p**, with visual disk usage & free space bars (`< 2 GB` / `< 1 GB` warnings) on both the TV and Phone Web UI. |
 | **In-App Updates** | Checks `Ranjandas/KuttiPetti` releases inside the parent-only About dialog and offers one-click **Update Now** download & install via `FileProvider`. |
@@ -62,7 +62,10 @@ app/src/main/
 │   ├── UTubeApp.kt                     # Initializes DB, server & yt-dlp auto-update
 │   ├── data/                           # Room entities, DAOs, AppSettings & AppStorage
 │   ├── download/VideoDownloadManager.kt# yt-dlp + ffmpeg download queue & oEmbed preview
-│   ├── server/EmbeddedRemoteServer.kt  # Ktor CIO REST API & static Web UI host
+│   ├── server/
+│   │   ├── EmbeddedRemoteServer.kt     # Ktor CIO REST API, PIN pairing & static PWA host
+│   │   ├── RemoteServerService.kt      # Always-On background Foreground Service
+│   │   └── BootReceiver.kt             # Auto-starts server on TV boot / app upgrade
 │   ├── ui/
 │   │   ├── BrandTheme.kt               # Fredoka/Nunito fonts & KuttiPetti logo
 │   │   ├── ParallaxBackground.kt       # 2.5D Forest & Beach themes + animated ocean waves

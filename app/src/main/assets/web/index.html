@@ -232,6 +232,14 @@
       display: none; z-index: 60; box-shadow: 0 10px 25px rgba(0,0,0,0.45);
       white-space: nowrap;
     }
+
+    .pin-gate {
+      max-width: 380px; margin: 48px auto 0; padding: 0 16px; display: none;
+    }
+    .pin-input {
+      text-align: center; font-size: 28px; font-weight: 800; letter-spacing: 12px;
+      padding: 14px 16px; font-family: 'Fredoka', monospace;
+    }
   </style>
 </head>
 <body data-theme="forest">
@@ -248,11 +256,26 @@
     </div>
   </header>
 
-  <main class="container">
+  <section id="pinGate" class="pin-gate">
+    <div class="card" style="text-align:center;padding:24px 20px;">
+      <img src="/logo.webp" alt="KuttiPetti" style="width:64px;height:64px;border-radius:16px;border:2px solid rgba(253,224,71,0.75);margin-bottom:10px;" />
+      <h3 style="font-size:20px;margin-bottom:6px;">Pair with KuttiPetti TV</h3>
+      <div class="muted" style="margin-bottom:16px;line-height:1.45;">
+        Enter the 4-digit Parent PIN shown in <strong>🔒 Parent Settings</strong> on your TV, or scan the TV QR code.
+      </div>
+      <form onsubmit="submitPin(event)">
+        <input id="pinInput" class="pin-input" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="one-time-code" placeholder="••••" />
+        <div id="pinError" style="color:#fda4af;font-size:12px;min-height:18px;margin:8px 0;"></div>
+        <button id="pinBtn" class="btn" type="submit" style="width:100%;">Pair Device</button>
+      </form>
+    </div>
+  </section>
+
+  <main id="appMain" class="container" style="display:none;">
     <div id="content"></div>
   </main>
 
-  <nav class="bottom-nav" aria-label="Primary">
+  <nav id="bottomNav" class="bottom-nav" aria-label="Primary" style="display:none;">
     <div class="bottom-nav-inner">
       <button class="nav-btn active" data-tab="add" onclick="setTab('add')"><span class="ico">➕</span><span>Add</span></button>
       <button class="nav-btn" data-tab="library" onclick="setTab('library')"><span class="ico">🎬</span><span>Library</span></button>
@@ -308,9 +331,108 @@
       render();
     }
 
+    let isPaired = false;
+    let pendingSharedUrl = '';
+
+    function extractSharedUrl(params) {
+      const candidates = [params.get('url'), params.get('text'), params.get('title')].filter(Boolean);
+      for (const raw of candidates) {
+        const match = String(raw).match(/https?:\/\/[^\s]+/i);
+        if (match) return match[0];
+      }
+      return '';
+    }
+
+    async function consumePendingSharedUrl() {
+      if (!pendingSharedUrl || !isPaired) return;
+      const shared = pendingSharedUrl;
+      pendingSharedUrl = '';
+      currentTab = 'add';
+      document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === 'add'));
+      urlDraft = shared;
+      render();
+      await fetchPreview();
+    }
+
+    function showPinGate(msg = '') {
+      isPaired = false;
+      document.getElementById('pinGate').style.display = 'block';
+      document.getElementById('appMain').style.display = 'none';
+      document.getElementById('bottomNav').style.display = 'none';
+      document.getElementById('pinError').textContent = msg;
+      const inp = document.getElementById('pinInput');
+      if (inp) { inp.value = ''; inp.focus(); }
+    }
+
+    function showAppShell() {
+      isPaired = true;
+      document.getElementById('pinGate').style.display = 'none';
+      document.getElementById('appMain').style.display = 'block';
+      document.getElementById('bottomNav').style.display = 'block';
+    }
+
+    async function pairWithPin(pin) {
+      const res = await fetch('/api/auth/pair', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pin: String(pin || '').trim() })
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || 'Incorrect PIN');
+      }
+      showAppShell();
+      await loadState(true);
+      await consumePendingSharedUrl();
+    }
+
+    async function submitPin(e) {
+      e.preventDefault();
+      const inp = document.getElementById('pinInput');
+      const btn = document.getElementById('pinBtn');
+      const err = document.getElementById('pinError');
+      const pin = (inp.value || '').trim();
+      if (pin.length !== 4) {
+        err.textContent = 'Enter all 4 digits from your TV.';
+        return;
+      }
+      err.textContent = '';
+      btn.disabled = true;
+      btn.textContent = 'Pairing...';
+      try {
+        await pairWithPin(pin);
+        toast('Paired with KuttiPetti TV!');
+      } catch (ex) {
+        err.textContent = ex.message;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Pair Device';
+      }
+    }
+
+    async function unpairDevice() {
+      await fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
+      appState = null;
+      showPinGate('Device unpaired. Enter the TV PIN to pair again.');
+    }
+
+    async function toggleAlwaysOn(val) {
+      await fetch('/api/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ alwaysOnServer: val })
+      });
+      toast(val ? 'Always-On TV Server enabled' : 'Switched to Dialog-Only mode');
+      if (val) await loadState(true);
+    }
+
     async function loadState(shouldRender = true) {
       try {
         const res = await fetch('/api/state');
+        if (res.status === 401) {
+          showPinGate('PIN changed on TV — please enter the new 4-digit PIN.');
+          return;
+        }
         if (!res.ok) throw new Error('HTTP ' + res.status);
         appState = await res.json();
         applyTheme(appState.selectedTheme);
@@ -319,7 +441,12 @@
         }
         document.getElementById('connDot').classList.remove('off');
         document.getElementById('connText').textContent = 'TV Live';
-        if (shouldRender) render();
+        if (shouldRender === 'live') {
+          updateStorageBarInPlace();
+          updateJobsInPlace();
+        } else if (shouldRender) {
+          render();
+        }
       } catch (e) {
         document.getElementById('connDot').classList.add('off');
         document.getElementById('connText').textContent = 'Offline';
@@ -497,7 +624,7 @@
       return String(s || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     }
 
-    function storageBarHtml() {
+    function storageBarInnerHtml() {
       const used = appState.usedBytes || 0;
       const free = appState.freeBytes || 0;
       const total = Math.max(1, used + free);
@@ -509,15 +636,106 @@
         ? '<div style="color:#fda4af;font-size:11px;margin-top:5px;">⚠️ Very low disk space on TV — delete old videos first.</div>'
         : (low ? '<div style="color:#fde68a;font-size:11px;margin-top:5px;">⚠️ Under 2 GB free on TV — consider 720p/1080p.</div>' : '');
       return `
-        <div class="card" style="padding:12px 15px;">
-          <div class="row" style="justify-content:space-between;font-size:12px;">
-            <span><strong>TV Storage:</strong> ${fmtMb(used)} used</span>
-            <span style="color:${color};font-weight:800;">${fmtMb(free)} free</span>
-          </div>
-          <div class="progress-track"><div class="progress-fill" style="width:${pct}%;background:${color};"></div></div>
-          ${warnText}
+        <div class="row" style="justify-content:space-between;font-size:12px;">
+          <span><strong>TV Storage:</strong> <span id="storageUsed">${fmtMb(used)}</span> used</span>
+          <span id="storageFree" style="color:${color};font-weight:800;">${fmtMb(free)} free</span>
+        </div>
+        <div class="progress-track"><div id="storageFill" class="progress-fill" style="width:${pct}%;background:${color};"></div></div>
+        <div id="storageWarn">${warnText}</div>
+      `;
+    }
+
+    function storageBarHtml() {
+      return `
+        <div class="card" id="storageCard" style="padding:12px 15px;">
+          ${storageBarInnerHtml()}
         </div>
       `;
+    }
+
+    function updateStorageBarInPlace() {
+      const card = document.getElementById('storageCard');
+      if (!card || !appState) return;
+      const used = appState.usedBytes || 0;
+      const free = appState.freeBytes || 0;
+      const total = Math.max(1, used + free);
+      const pct = Math.max(3, Math.min(100, Math.round((used / total) * 100)));
+      const low = free < 2 * 1024 * 1024 * 1024;
+      const veryLow = free < 1024 * 1024 * 1024;
+      const color = veryLow ? 'var(--danger)' : (low ? 'var(--warn)' : 'var(--accent)');
+      const usedEl = document.getElementById('storageUsed');
+      const freeEl = document.getElementById('storageFree');
+      const fillEl = document.getElementById('storageFill');
+      const warnEl = document.getElementById('storageWarn');
+      if (usedEl) usedEl.textContent = fmtMb(used);
+      if (freeEl) { freeEl.textContent = fmtMb(free) + ' free'; freeEl.style.color = color; }
+      if (fillEl) { fillEl.style.width = pct + '%'; fillEl.style.background = color; }
+      if (warnEl) {
+        warnEl.innerHTML = veryLow
+          ? '<div style="color:#fda4af;font-size:11px;margin-top:5px;">⚠️ Very low disk space on TV — delete old videos first.</div>'
+          : (low ? '<div style="color:#fde68a;font-size:11px;margin-top:5px;">⚠️ Under 2 GB free on TV — consider 720p/1080p.</div>' : '');
+      }
+    }
+
+    function jobRowHtml(j) {
+      const fillColor = j.status === 'error' ? 'var(--danger)' : 'var(--accent)';
+      return `
+        <div class="job-row" data-job-id="${esc(j.id)}" style="margin-bottom:11px;">
+          <div class="row" style="justify-content:space-between;font-size:13px;">
+            <span class="job-title" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700;">${esc(j.title)}</span>
+            <span class="job-pct" style="font-weight:800;">${j.progress}%</span>
+          </div>
+          <div class="progress-track"><div class="progress-fill" style="width:${j.progress}%;background:${fillColor};"></div></div>
+          <div class="muted job-meta" style="margin-top:3px;">${esc(j.error || j.phase)} · ${esc(j.categoryName)} · ${esc(j.quality)}</div>
+        </div>
+      `;
+    }
+
+    function jobsCardHtml() {
+      if (!appState.jobs.length) return '';
+      return `
+        <div class="card" id="jobsCard">
+          <h3>Download Queue</h3>
+          <div id="jobsList">
+            ${appState.jobs.map(jobRowHtml).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function updateJobsInPlace() {
+      const slot = document.getElementById('jobsSlot');
+      if (!slot || !appState) return;
+      if (!appState.jobs.length) {
+        slot.innerHTML = '';
+        return;
+      }
+      const list = document.getElementById('jobsList');
+      if (!list) {
+        slot.innerHTML = jobsCardHtml();
+        return;
+      }
+      const existingRows = Array.from(list.querySelectorAll('.job-row'));
+      const sameOrder = existingRows.length === appState.jobs.length &&
+        existingRows.every((el, idx) => el.dataset.jobId === String(appState.jobs[idx].id));
+      if (!sameOrder) {
+        list.innerHTML = appState.jobs.map(jobRowHtml).join('');
+        return;
+      }
+      appState.jobs.forEach((j, idx) => {
+        const row = existingRows[idx];
+        const titleEl = row.querySelector('.job-title');
+        const pctEl = row.querySelector('.job-pct');
+        const fillEl = row.querySelector('.progress-fill');
+        const metaEl = row.querySelector('.job-meta');
+        if (titleEl) titleEl.textContent = j.title || '';
+        if (pctEl) pctEl.textContent = j.progress + '%';
+        if (fillEl) {
+          fillEl.style.width = j.progress + '%';
+          fillEl.style.background = j.status === 'error' ? 'var(--danger)' : 'var(--accent)';
+        }
+        if (metaEl) metaEl.textContent = `${j.error || j.phase} · ${j.categoryName} · ${j.quality}`;
+      });
     }
 
     function render() {
@@ -554,22 +772,6 @@
           </div>
         ` : '';
 
-        const jobsHtml = appState.jobs.length ? `
-          <div class="card">
-            <h3>Download Queue</h3>
-            ${appState.jobs.map(j => `
-              <div style="margin-bottom:11px;">
-                <div class="row" style="justify-content:space-between;font-size:13px;">
-                  <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700;">${esc(j.title)}</span>
-                  <span style="font-weight:800;">${j.progress}%</span>
-                </div>
-                <div class="progress-track"><div class="progress-fill" style="width:${j.progress}%;background:${j.status === 'error' ? 'var(--danger)' : 'var(--accent)'}"></div></div>
-                <div class="muted" style="margin-top:3px;">${esc(j.error || j.phase)} · ${esc(j.categoryName)} · ${esc(j.quality)}</div>
-              </div>
-            `).join('')}
-          </div>
-        ` : '';
-
         root.innerHTML = `
           ${storageBarHtml()}
           <div class="card">
@@ -580,7 +782,7 @@
             </div>
           </div>
           ${previewHtml}
-          ${jobsHtml}
+          <div id="jobsSlot">${jobsCardHtml()}</div>
         `;
       } else if (currentTab === 'library') {
         root.innerHTML = `
@@ -603,8 +805,18 @@
               <input type="checkbox" style="width:22px;height:22px;" ${appState.autoplayNext ? 'checked' : ''} onchange="toggleAutoplay(this.checked)" />
             </div>
             <div class="row" style="justify-content:space-between;margin-top:12px;">
+              <div>
+                <div style="font-weight:800;font-size:14px;">Always-On TV Server</div>
+                <div class="muted">Manage silently without opening TV QR dialog</div>
+              </div>
+              <input type="checkbox" style="width:22px;height:22px;" ${appState.alwaysOnServer ? 'checked' : ''} onchange="toggleAlwaysOn(this.checked)" />
+            </div>
+            <div class="row" style="justify-content:space-between;margin-top:12px;">
               <div class="muted">Engine: <strong>yt-dlp + ffmpeg</strong></div>
-              <button id="updateYtDlpBtn" class="btn-sec" onclick="updateYtDlp()">Update yt-dlp</button>
+              <div class="row" style="gap:6px;">
+                <button id="updateYtDlpBtn" class="btn-sec" onclick="updateYtDlp()">Update yt-dlp</button>
+                <button class="btn-sec" onclick="unpairDevice()">Unpair</button>
+              </div>
             </div>
           </div>
 
@@ -719,10 +931,56 @@
       }
     }
 
-    loadState(true);
-    setInterval(() => {
+    async function initApp() {
+      const params = new URLSearchParams(window.location.search);
+      const qrPin = params.get('pin');
+      const sharedUrl = extractSharedUrl(params);
+      if (sharedUrl) {
+        pendingSharedUrl = sharedUrl;
+      }
+      if (qrPin || sharedUrl || window.location.pathname === '/share') {
+        window.history.replaceState({}, '', '/');
+      }
+      if (qrPin) {
+        try {
+          await pairWithPin(qrPin);
+          toast('Paired with KuttiPetti TV!');
+          return;
+        } catch (e) {
+          showPinGate(e.message);
+          return;
+        }
+      }
+      try {
+        const res = await fetch('/api/auth/status');
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const st = await res.json();
+        applyTheme(st.selectedTheme);
+        if (st.paired) {
+          showAppShell();
+          await loadState(true);
+          await consumePendingSharedUrl();
+        } else {
+          showPinGate();
+        }
+      } catch (e) {
+        document.getElementById('connDot').classList.add('off');
+        document.getElementById('connText').textContent = 'Offline';
+        showPinGate('Cannot reach TV — check Wi-Fi connection.');
+      }
+    }
+
+    let pollInFlight = false;
+    initApp();
+    setInterval(async () => {
+      if (!isPaired || pollInFlight) return;
       if (currentTab === 'add' && appState && appState.jobs.some(j => j.status === 'queued' || j.status === 'downloading' || j.status === 'muxing')) {
-        loadState(true);
+        pollInFlight = true;
+        try {
+          await loadState('live');
+        } finally {
+          pollInFlight = false;
+        }
       }
     }, 1500);
   </script>

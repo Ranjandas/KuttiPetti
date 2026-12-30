@@ -10,11 +10,14 @@ import com.utube.tv.data.ProfileEntity
 import com.utube.tv.download.DownloadJobState
 import com.utube.tv.download.VideoDownloadManager
 import io.ktor.http.ContentType
+import io.ktor.http.Cookie
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.PartData
 import io.ktor.http.content.forEachPart
 import io.ktor.http.content.streamProvider
 import io.ktor.serialization.kotlinx.json.json
+import io.ktor.server.application.ApplicationCall
+import io.ktor.server.application.ApplicationCallPipeline
 import io.ktor.server.application.call
 import io.ktor.server.application.install
 import io.ktor.server.cio.CIO
@@ -22,6 +25,7 @@ import io.ktor.server.engine.ApplicationEngine
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.server.plugins.statuspages.StatusPages
+import io.ktor.server.request.path
 import io.ktor.server.request.receive
 import io.ktor.server.request.receiveMultipart
 import io.ktor.server.response.respond
@@ -34,6 +38,7 @@ import io.ktor.server.routing.patch
 import io.ktor.server.routing.post
 import io.ktor.server.routing.routing
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -73,6 +78,7 @@ data class StateDto(
     val jobs: List<DownloadJobState>,
     val autoplayNext: Boolean,
     val selectedTheme: String,
+    val alwaysOnServer: Boolean,
     val usedBytes: Long,
     val freeBytes: Long
 )
@@ -116,8 +122,15 @@ data class CategoryRequest(val name: String)
 @Serializable
 data class SettingsRequest(
     val autoplayNext: Boolean? = null,
-    val selectedTheme: String? = null
+    val selectedTheme: String? = null,
+    val alwaysOnServer: Boolean? = null
 )
+
+@Serializable
+data class PairRequest(val pin: String)
+
+@Serializable
+data class AuthStatusDto(val paired: Boolean, val selectedTheme: String)
 
 @Serializable
 data class ErrorDto(val error: String)
@@ -135,6 +148,11 @@ class EmbeddedRemoteServer(
     val isRunning: Boolean
         get() = engine != null
 
+    private fun ApplicationCall.isPaired(): Boolean {
+        return settings.isValidAuthToken(request.cookies[AUTH_COOKIE])
+    }
+
+    @Synchronized
     fun start() {
         if (engine != null) return
         engine = embeddedServer(CIO, port = port, host = "0.0.0.0") {
@@ -149,8 +167,69 @@ class EmbeddedRemoteServer(
                     )
                 }
             }
+            intercept(ApplicationCallPipeline.Call) {
+                val path = call.request.path()
+                if (path.startsWith("/api/") && !path.startsWith("/api/auth/")) {
+                    if (!call.isPaired()) {
+                        call.respond(HttpStatusCode.Unauthorized, ErrorDto("Pairing required"))
+                        finish()
+                        return@intercept
+                    }
+                }
+            }
             routing {
+                get("/api/auth/status") {
+                    call.respond(
+                        AuthStatusDto(
+                            paired = call.isPaired(),
+                            selectedTheme = settings.selectedTheme.value
+                        )
+                    )
+                }
+
+                post("/api/auth/pair") {
+                    val req = call.receive<PairRequest>()
+                    if (!settings.verifyPin(req.pin)) {
+                        return@post call.respond(
+                            HttpStatusCode.Unauthorized,
+                            ErrorDto("Incorrect PIN — check the 4-digit PIN on your TV.")
+                        )
+                    }
+                    call.response.cookies.append(
+                        Cookie(
+                            name = AUTH_COOKIE,
+                            value = settings.authToken,
+                            maxAge = 365 * 24 * 60 * 60,
+                            path = "/",
+                            httpOnly = true,
+                            extensions = mapOf("SameSite" to "Lax")
+                        )
+                    )
+                    call.respond(HttpStatusCode.OK, mapOf("ok" to true))
+                }
+
+                post("/api/auth/logout") {
+                    call.response.cookies.append(
+                        Cookie(
+                            name = AUTH_COOKIE,
+                            value = "",
+                            maxAge = 0,
+                            path = "/",
+                            httpOnly = true,
+                            extensions = mapOf("SameSite" to "Lax")
+                        )
+                    )
+                    call.respond(HttpStatusCode.OK, mapOf("ok" to true))
+                }
+
                 get("/") {
+                    val html = withContext(Dispatchers.IO) {
+                        appContext.assets.open("web/index.html").bufferedReader().use { it.readText() }
+                    }
+                    call.respondText(html, ContentType.Text.Html)
+                }
+
+                get("/share") {
                     val html = withContext(Dispatchers.IO) {
                         appContext.assets.open("web/index.html").bufferedReader().use { it.readText() }
                     }
@@ -191,7 +270,16 @@ class EmbeddedRemoteServer(
                           "theme_color": "#0B4F3B",
                           "icons": [
                             { "src": "/logo.webp", "sizes": "256x256", "type": "image/webp", "purpose": "any maskable" }
-                          ]
+                          ],
+                          "share_target": {
+                            "action": "/share",
+                            "method": "GET",
+                            "params": {
+                              "title": "title",
+                              "text": "text",
+                              "url": "url"
+                            }
+                          }
                         }
                     """.trimIndent()
                     call.respondText(manifest, ContentType.Application.Json)
@@ -374,6 +462,17 @@ class EmbeddedRemoteServer(
                     val req = call.receive<SettingsRequest>()
                     req.autoplayNext?.let { settings.setAutoplayNext(it) }
                     req.selectedTheme?.let { settings.setTheme(it) }
+                    req.alwaysOnServer?.let { enabled ->
+                        settings.setAlwaysOnServer(enabled)
+                        if (enabled) {
+                            RemoteServerService.start(appContext)
+                        } else {
+                            // Respond first, then stop the background service if turned off
+                            call.respond(HttpStatusCode.OK, mapOf("ok" to true))
+                            launch(Dispatchers.IO) { RemoteServerService.stop(appContext) }
+                            return@post
+                        }
+                    }
                     call.respond(HttpStatusCode.OK, mapOf("ok" to true))
                 }
 
@@ -387,9 +486,14 @@ class EmbeddedRemoteServer(
         }.start(wait = false)
     }
 
+    @Synchronized
     fun stop() {
         runCatching { engine?.stop(200, 1000) }
         engine = null
+    }
+
+    companion object {
+        private const val AUTH_COOKIE = "kp_auth"
     }
 
     private suspend fun buildStateDto(): StateDto {
@@ -439,6 +543,7 @@ class EmbeddedRemoteServer(
             jobs = downloadManager.jobs.value,
             autoplayNext = settings.autoplayNext.value,
             selectedTheme = settings.selectedTheme.value,
+            alwaysOnServer = settings.alwaysOnServer.value,
             usedBytes = storage.totalUsedBytes(),
             freeBytes = storage.usableBytes()
         )

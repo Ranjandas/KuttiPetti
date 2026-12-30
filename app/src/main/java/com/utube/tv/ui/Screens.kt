@@ -44,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -78,6 +79,7 @@ import com.utube.tv.R
 import com.utube.tv.UTubeApp
 import com.utube.tv.data.ProfileEntity
 import com.utube.tv.data.VideoEntity
+import com.utube.tv.server.RemoteServerService
 import com.utube.tv.util.NetworkUtils
 import com.utube.tv.util.QrCodeUtils
 import com.utube.tv.util.ReleaseInfo
@@ -129,6 +131,8 @@ fun ProfilePickerScreen(
     onOpenParentQr: () -> Unit
 ) {
     var parallaxX by remember { mutableFloatStateOf(0f) }
+    var focusedAction by remember { mutableStateOf<String?>(null) }
+    var holdingParent by remember { mutableStateOf(false) }
     val selectedThemeId by app.settings.selectedTheme.collectAsState()
     val currentTheme = remember(selectedThemeId) { ParallaxTheme.fromId(selectedThemeId) }
 
@@ -145,16 +149,50 @@ fun ProfilePickerScreen(
         ) {
             UTubeBrandLogo(iconSize = 44.dp, fontSize = 28.sp)
 
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 val themes = ParallaxTheme.entries
                 val nextTheme = themes[(themes.indexOf(currentTheme) + 1) % themes.size]
-                GlassActionPill(
-                    text = "${currentTheme.emoji} ${currentTheme.displayName}",
+                GlassIconCircle(
+                    icon = currentTheme.emoji,
+                    onFocusChanged = { focused ->
+                        if (focused) focusedAction = "theme"
+                        else if (focusedAction == "theme") focusedAction = null
+                    },
                     onClick = { app.settings.setTheme(nextTheme.id) }
                 )
-                GlassActionPill(text = "🦉 Watch Report", onClick = onOpenReport)
-                ParentGatePill(onTriggered = onOpenParentQr)
+                GlassIconCircle(
+                    icon = "🦉",
+                    onFocusChanged = { focused ->
+                        if (focused) focusedAction = "report"
+                        else if (focusedAction == "report") focusedAction = null
+                    },
+                    onClick = onOpenReport
+                )
+                ParentGateCircle(
+                    onFocusChanged = { focused ->
+                        if (focused) focusedAction = "parent"
+                        else if (focusedAction == "parent") focusedAction = null
+                    },
+                    onHoldingChanged = { holdingParent = it },
+                    onTriggered = onOpenParentQr
+                )
             }
+        }
+
+        val actionCaption = when {
+            holdingParent -> "🔓 Keep holding..."
+            focusedAction == "theme" -> "${currentTheme.displayName} · Switch Theme"
+            focusedAction == "report" -> "Watch Report"
+            focusedAction == "parent" -> "Hold OK for Parent"
+            else -> null
+        }
+        if (actionCaption != null) {
+            ActionFocusCaption(
+                text = actionCaption,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 74.dp, end = 36.dp)
+            )
         }
 
         // Bottom-anchored profile selection so the sunlit forest clearing stays open above
@@ -254,6 +292,8 @@ fun HomeScreen(
 ) {
     var selectedCategory by remember { mutableStateOf("All") }
     var parallaxX by remember { mutableFloatStateOf(0f) }
+    var focusedAction by remember { mutableStateOf<String?>(null) }
+    var holdingParent by remember { mutableStateOf(false) }
     val selectedThemeId by app.settings.selectedTheme.collectAsState()
     val currentTheme = remember(selectedThemeId) { ParallaxTheme.fromId(selectedThemeId) }
 
@@ -331,9 +371,23 @@ fun HomeScreen(
 
                 Spacer(Modifier.width(12.dp))
 
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    GlassActionPill(text = "🦉 ${TimeUtils.formatMinutes(todayMinutes)} today", onClick = onOpenReport)
-                    ParentGatePill(onTriggered = onOpenParentQr)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    GlassIconCircle(
+                        icon = "🦉",
+                        onFocusChanged = { focused ->
+                            if (focused) focusedAction = "report"
+                            else if (focusedAction == "report") focusedAction = null
+                        },
+                        onClick = onOpenReport
+                    )
+                    ParentGateCircle(
+                        onFocusChanged = { focused ->
+                            if (focused) focusedAction = "parent"
+                            else if (focusedAction == "parent") focusedAction = null
+                        },
+                        onHoldingChanged = { holdingParent = it },
+                        onTriggered = onOpenParentQr
+                    )
                 }
             }
 
@@ -419,6 +473,21 @@ fun HomeScreen(
                     }
                 }
             }
+        }
+
+        val homeCaption = when {
+            holdingParent -> "🔓 Keep holding..."
+            focusedAction == "report" -> "Watch Report · ${TimeUtils.formatMinutes(todayMinutes)} today"
+            focusedAction == "parent" -> "Hold OK for Parent"
+            else -> null
+        }
+        if (homeCaption != null) {
+            ActionFocusCaption(
+                text = homeCaption,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 68.dp, end = 32.dp)
+            )
         }
     }
 }
@@ -811,8 +880,9 @@ fun VideoPlayerScreen(
 }
 
 /**
- * Parent-gated About & QR Dialog.
- * Starts the embedded Ktor HTTP server ONLY while open and shuts it down on dismiss.
+ * Parent-gated About & Pairing Dialog.
+ * Supports Always-On background server mode (default) or Dialog-Only mode,
+ * with a 4-digit Parent PIN embedded in the QR code for instant multi-device pairing.
  */
 @Composable
 fun AboutQrDialog(
@@ -822,7 +892,10 @@ fun AboutQrDialog(
 ) {
     val ip = remember { NetworkUtils.getLocalIpAddress() ?: "127.0.0.1" }
     val url = remember(ip) { "http://$ip:${app.remoteServer.port}" }
-    val qrBitmap = remember(url) { QrCodeUtils.generateQrBitmap(url, 380) }
+    val parentPin by app.settings.parentPin.collectAsState()
+    val alwaysOnServer by app.settings.alwaysOnServer.collectAsState()
+    val qrUrl = remember(url, parentPin) { "$url/?pin=$parentPin" }
+    val qrBitmap = remember(qrUrl) { QrCodeUtils.generateQrBitmap(qrUrl, 380) }
     val jobs by app.downloadManager.jobs.collectAsState()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -836,9 +909,15 @@ fun AboutQrDialog(
     }
 
     DisposableEffect(Unit) {
-        app.remoteServer.start()
+        if (app.settings.alwaysOnServer.value) {
+            RemoteServerService.start(context)
+        } else {
+            app.remoteServer.start()
+        }
         onDispose {
-            app.remoteServer.stop()
+            if (!app.settings.alwaysOnServer.value) {
+                app.remoteServer.stop()
+            }
         }
     }
 
@@ -893,18 +972,32 @@ fun AboutQrDialog(
                             )
                         }
                         Text(url, color = Color(0xFF6EE7B7), fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+                        Surface(
+                            color = Color(0xFF064E3B).copy(alpha = 0.8f),
+                            shape = CircleShape,
+                            border = BorderStroke(1.dp, Color(0xFFFDE047).copy(alpha = 0.55f))
+                        ) {
+                            Text(
+                                "PIN: $parentPin",
+                                color = Color(0xFFFDE047),
+                                fontSize = 13.sp,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.ExtraBold,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)
+                            )
+                        }
                     }
 
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.weight(1f)) {
                         Text(
-                            "Scan this QR code on your Android phone (same Wi-Fi) to:",
+                            "Scan once on any phone or visit the URL with the PIN to:",
                             color = Color.White,
                             fontSize = 14.sp,
                             fontFamily = NunitoFont,
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(
-                            "• Paste YouTube video or playlist URLs\n• Pick quality (4K HDR / 1080p / 720p / 480p)\n• Assign videos to a specific kid or Common\n• Upload profile photos & set daily time goals",
+                            "• Add YouTube videos & playlists silently in the background\n• Pair multiple parent devices (Add to Home Screen PWA)\n• Assign videos to a specific kid or Common\n• Upload profile photos & set daily time goals",
                             color = Color.White.copy(alpha = 0.85f),
                             fontSize = 13.sp,
                             fontFamily = NunitoFont,
@@ -1041,24 +1134,77 @@ fun AboutQrDialog(
                     }
                 }
 
-                // Clean aligned footer bar with status pill left + buttons right
+                // Clean aligned footer bar with Always-On toggle + New PIN left, Exit/Close right
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Surface(
-                        color = Color(0xFF064E3B).copy(alpha = 0.65f),
-                        shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, Color(0xFF10B981).copy(alpha = 0.4f))
-                    ) {
-                        Text(
-                            "Server runs ONLY while this dialog is open.",
-                            color = Color(0xFFA7F3D0),
-                            fontSize = 12.sp,
-                            fontFamily = NunitoFont,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
-                        )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        var alwaysOnFocused by remember { mutableStateOf(false) }
+                        var pinFocused by remember { mutableStateOf(false) }
+
+                        Surface(
+                            color = if (alwaysOnServer) Color(0xFF064E3B).copy(alpha = 0.85f) else Color.White.copy(alpha = 0.10f),
+                            shape = CircleShape,
+                            border = BorderStroke(
+                                width = if (alwaysOnFocused) 2.dp else 1.dp,
+                                color = if (alwaysOnFocused) Color(0xFFFDE047)
+                                else if (alwaysOnServer) Color(0xFF10B981).copy(alpha = 0.6f)
+                                else Color.White.copy(alpha = 0.25f)
+                            ),
+                            modifier = Modifier
+                                .onFocusChanged { alwaysOnFocused = it.isFocused }
+                                .focusable()
+                                .clickable(enabled = dialogReady) {
+                                    val next = !alwaysOnServer
+                                    app.settings.setAlwaysOnServer(next)
+                                    if (next) {
+                                        RemoteServerService.start(context)
+                                    } else {
+                                        // Keep server open while this dialog is open; stop foreground service
+                                        context.stopService(android.content.Intent(context, RemoteServerService::class.java))
+                                        app.remoteServer.start()
+                                    }
+                                }
+                        ) {
+                            Text(
+                                if (alwaysOnServer) "● Always-On Remote: ON" else "○ Dialog-Only Remote",
+                                color = if (alwaysOnServer) Color(0xFFA7F3D0) else Color.White.copy(alpha = 0.8f),
+                                fontSize = 12.sp,
+                                fontFamily = NunitoFont,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                            )
+                        }
+
+                        Surface(
+                            color = Color.White.copy(alpha = if (pinFocused) 0.24f else 0.12f),
+                            shape = CircleShape,
+                            border = BorderStroke(
+                                width = if (pinFocused) 2.dp else 1.dp,
+                                color = if (pinFocused) Color(0xFFFDE047) else Color.White.copy(alpha = 0.22f)
+                            ),
+                            modifier = Modifier
+                                .onFocusChanged { pinFocused = it.isFocused }
+                                .focusable()
+                                .clickable(enabled = dialogReady) {
+                                    app.settings.regenerateParentPin()
+                                }
+                        ) {
+                            Text(
+                                "↻ New PIN",
+                                color = Color.White,
+                                fontSize = 12.sp,
+                                fontFamily = NunitoFont,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp)
+                            )
+                        }
                     }
 
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1141,9 +1287,63 @@ private fun GlassActionPill(text: String, onClick: () -> Unit) {
     }
 }
 
+@Composable
+private fun ActionFocusCaption(text: String, modifier: Modifier = Modifier) {
+    Surface(
+        color = Color.Black.copy(alpha = 0.68f),
+        shape = CircleShape,
+        border = BorderStroke(1.dp, Color(0xFFFDE047).copy(alpha = 0.45f)),
+        modifier = modifier
+    ) {
+        Text(
+            text = text,
+            color = Color(0xFFFEF9C3),
+            fontSize = 11.sp,
+            fontFamily = NunitoFont,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+        )
+    }
+}
+
+@Composable
+private fun GlassIconCircle(
+    icon: String,
+    onFocusChanged: (Boolean) -> Unit = {},
+    onClick: () -> Unit
+) {
+    var focused by remember { mutableStateOf(false) }
+    Surface(
+        color = Color.Black.copy(alpha = if (focused) 0.74f else 0.48f),
+        shape = CircleShape,
+        border = BorderStroke(
+            width = if (focused) 2.dp else 1.dp,
+            color = if (focused) Color(0xFFFDE047) else Color.White.copy(alpha = 0.28f)
+        ),
+        modifier = Modifier
+            .size(44.dp)
+            .onFocusChanged {
+                focused = it.isFocused
+                onFocusChanged(it.isFocused)
+            }
+            .focusable()
+            .clickable { onClick() }
+    ) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+            Text(text = icon, fontSize = 18.sp)
+        }
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ParentGatePill(onTriggered: () -> Unit) {
+private fun ParentGateCircle(
+    onFocusChanged: (Boolean) -> Unit = {},
+    onHoldingChanged: (Boolean) -> Unit = {},
+    onTriggered: () -> Unit
+) {
     var focused by remember { mutableStateOf(false) }
     var holdProgress by remember { mutableFloatStateOf(0f) }
     var holdJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
@@ -1152,6 +1352,7 @@ private fun ParentGatePill(onTriggered: () -> Unit) {
 
     fun startHold() {
         if (holdJob?.isActive == true || triggeredForPress) return
+        onHoldingChanged(true)
         holdJob = scope.launch {
             val totalMs = 700L
             val stepMs = 30L
@@ -1162,6 +1363,7 @@ private fun ParentGatePill(onTriggered: () -> Unit) {
                 holdProgress = (elapsed.toFloat() / totalMs).coerceIn(0f, 1f)
             }
             holdProgress = 0f
+            onHoldingChanged(false)
             triggeredForPress = true
             onTriggered()
         }
@@ -1171,12 +1373,25 @@ private fun ParentGatePill(onTriggered: () -> Unit) {
         holdJob?.cancel()
         holdJob = null
         holdProgress = 0f
+        onHoldingChanged(false)
     }
 
     Box(
+        contentAlignment = Alignment.Center,
         modifier = Modifier
+            .size(44.dp)
             .clip(CircleShape)
-            .background(Color.Black.copy(alpha = if (focused) 0.72f else 0.48f))
+            .background(Color.Black.copy(alpha = if (focused) 0.74f else 0.48f))
+            .drawBehind {
+                if (holdProgress > 0f) {
+                    drawArc(
+                        color = Color(0xFF10B981).copy(alpha = 0.72f),
+                        startAngle = -90f,
+                        sweepAngle = 360f * holdProgress,
+                        useCenter = true
+                    )
+                }
+            }
             .border(
                 width = if (focused) 2.dp else 1.dp,
                 color = if (focused) Color(0xFFFDE047) else Color.White.copy(alpha = 0.28f),
@@ -1184,6 +1399,7 @@ private fun ParentGatePill(onTriggered: () -> Unit) {
             )
             .onFocusChanged {
                 focused = it.isFocused
+                onFocusChanged(it.isFocused)
                 if (!it.isFocused) {
                     cancelHold()
                     triggeredForPress = false
@@ -1224,29 +1440,9 @@ private fun ParentGatePill(onTriggered: () -> Unit) {
                 }
             )
     ) {
-        if (holdProgress > 0f) {
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .background(Color.Transparent)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .fillMaxWidth(holdProgress)
-                        .background(Color(0xFF10B981).copy(alpha = 0.58f))
-                )
-            }
-        }
         Text(
-            text = if (holdProgress > 0f) "🔓 Keep holding..." else "🔒 Hold for Parent",
-            color = Color.White,
-            fontSize = 12.sp,
-            fontFamily = NunitoFont,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            softWrap = false,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp)
+            text = if (holdProgress > 0f) "🔓" else "🔒",
+            fontSize = 18.sp
         )
     }
 }

@@ -18,9 +18,10 @@ Android TV app (**KuttiPetti** / കുട്ടിപ്പെട്ടി — 
 - `app/src/main/java/com/utube/tv/UTubeApp.kt` — Initializes Room DB, storage, server, and background `yt-dlp` auto-update.
 - `app/src/main/java/com/utube/tv/data/` — Room entities (`ProfileEntity`, `CategoryEntity`, `VideoEntity`, `WatchDailyEntity`), DAOs, `AppSettings`, `AppStorage`.
 - `app/src/main/java/com/utube/tv/download/VideoDownloadManager.kt` — `youtubedl-android` (`yt-dlp` + `ffmpeg`) queue & oEmbed fast preview.
-- `app/src/main/java/com/utube/tv/server/EmbeddedRemoteServer.kt` — Ktor CIO server (runs only while About/QR dialog is open) + PWA asset routes.
+- `app/src/main/java/com/utube/tv/server/EmbeddedRemoteServer.kt` — Ktor CIO server with 4-digit PIN pairing (`kp_auth` cookie, multi-device) + PWA asset routes.
+- `app/src/main/java/com/utube/tv/server/RemoteServerService.kt` — Always-On background Foreground Service (`dataSync`, auto-started by `BootReceiver`, toggleable to Dialog-Only).
 - `app/src/main/java/com/utube/tv/ui/BrandTheme.kt` — `FredokaFont`, `NunitoFont`, `UTubeBrandLogo`.
 - `app/src/main/java/com/utube/tv/ui/ParallaxBackground.kt` — `ParallaxTheme` enum & 2.5D layered `Canvas` + `graphicsLayer` stage.
-- `app/src/main/java/com/utube/tv/ui/Screens.kt` — Profile Picker, Home, Watch Report (Ollie), Media3 Player, About/QR dialog, `ParentGatePill`.
+- `app/src/main/java/com/utube/tv/ui/Screens.kt` — Profile Picker, Home, Watch Report (Ollie), Media3 Player, About/Pairing dialog, `GlassIconCircle`, `ParentGateCircle`.
 - `app/src/main/java/com/utube/tv/util/UpdateChecker.kt` — GitHub Releases checker & `FileProvider` APK installer.
 - `app/src/main/assets/web/index.html` — Single-file themed PWA Phone Web UI.

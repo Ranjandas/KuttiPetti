@@ -7,6 +7,7 @@ import com.utube.tv.data.AppSettings
 import com.utube.tv.data.AppStorage
 import com.utube.tv.download.VideoDownloadManager
 import com.utube.tv.server.EmbeddedRemoteServer
+import com.utube.tv.server.RemoteServerService
 import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
 import kotlinx.coroutines.CoroutineScope
@@ -41,6 +42,11 @@ class UTubeApp : Application() {
             settings = settings,
             downloadManager = downloadManager
         )
+
+        // Keep the Parent Remote reachable in the background if Always-On is enabled
+        if (settings.alwaysOnServer.value) {
+            RemoteServerService.start(this)
+        }
 
         // Warm up & auto-update yt-dlp off the main thread so startup stays instant
         initScope.launch {
