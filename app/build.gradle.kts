@@ -23,7 +23,9 @@ android {
         }
     }
 
-    val releaseStoreFile = System.getenv("RELEASE_STORE_FILE")?.let { file(it) }
+    val releaseStoreFile = System.getenv("RELEASE_STORE_FILE")
+        ?.takeIf { it.isNotBlank() }
+        ?.let { file(it) }
         ?: file("${rootDir}/.toolchain/signing/kuttipetti-release.jks")
     val hasReleaseKeystore = releaseStoreFile.exists()
 
