@@ -1,7 +1,6 @@
 ---
 trigger: glob
-globs:
-  - "app/src/main/java/com/utube/tv/download/**"
+globs: "app/src/main/java/com/utube/tv/download/**"
 ---
 
 # Downloader Rules (`yt-dlp` + `ffmpeg`)

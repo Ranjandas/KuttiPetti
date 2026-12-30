@@ -1,7 +1,6 @@
 ---
 trigger: glob
-globs:
-  - "app/src/main/java/com/utube/tv/ui/**"
+globs: "app/src/main/java/com/utube/tv/ui/**"
 ---
 
 # Android TV UI Rules

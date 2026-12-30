@@ -1,7 +1,6 @@
 ---
 trigger: glob
-globs:
-  - "app/src/main/assets/web/**"
+globs: "app/src/main/assets/web/**"
 ---
 
 # Phone Web UI (PWA) Rules
