@@ -1,0 +1,17 @@
+# Local toolchain & SDK (self-contained, do not commit)
+.toolchain/
+local.properties
+
+# Gradle & Android build outputs
+.gradle/
+.kotlin/
+build/
+app/build/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# IDE files
+*.iml
+.idea/
+.DS_Store

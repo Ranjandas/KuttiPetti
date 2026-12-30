@@ -1,0 +1,3 @@
+-keep class org.schabi.newpipe.extractor.** { *; }
+-keep class com.utube.tv.server.** { *; }
+-dontwarn org.mozilla.javascript.**
