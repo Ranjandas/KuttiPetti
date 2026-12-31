@@ -27,6 +27,16 @@ Regular YouTube makes it nearly impossible to stop autoplay rabbit holes, ads, a
 
 ---
 
+## Screenshots
+
+| Profile Switcher & Watching Together | Home Video Library |
+| --- | --- |
+| ![Profile Switcher](docs/screenshots/profile-picker.png) | ![Home Video Library](docs/screenshots/home-videos.png) |
+| **Ollie's Watch-Time Report** | **Parent Gate & QR Pairing** |
+| ![Watch-Time Report](docs/screenshots/watch-report.png) | ![Parent Gate and QR Pairing](docs/screenshots/parent-dialog.png) |
+
+---
+
 ## Features
 
 | Area | What's included |
