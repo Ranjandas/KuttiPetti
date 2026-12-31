@@ -68,3 +68,29 @@ data class WatchDailyEntity(
     val dayEpoch: Long,
     val watchedSeconds: Long = 0
 )
+
+@Entity(
+    tableName = "video_watch_stats",
+    primaryKeys = ["profileId", "videoId"],
+    foreignKeys = [
+        ForeignKey(
+            entity = ProfileEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["profileId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [Index("videoId"), Index("deletedAt")]
+)
+data class VideoWatchStatsEntity(
+    val profileId: Long,
+    val videoId: Long,
+    val videoTitle: String,
+    val channelName: String,
+    val thumbnailPath: String? = null,
+    val watchCount: Int = 0,
+    val watchedSeconds: Long = 0,
+    val lastWatchedAt: Long = System.currentTimeMillis(),
+    /** null while video exists; epoch millis when deleted (retained for 30 days) */
+    val deletedAt: Long? = null
+)

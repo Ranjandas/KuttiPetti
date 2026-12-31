@@ -61,6 +61,9 @@ interface VideoDao {
     @Query("SELECT * FROM videos WHERE ownerProfileId IS NULL OR ownerProfileId = :profileId ORDER BY addedAt DESC")
     fun observeForProfile(profileId: Long): Flow<List<VideoEntity>>
 
+    @Query("SELECT * FROM videos WHERE ownerProfileId IS NULL ORDER BY addedAt DESC")
+    fun observeCommon(): Flow<List<VideoEntity>>
+
     @Query("SELECT * FROM videos WHERE id = :id")
     suspend fun getById(id: Long): VideoEntity?
 
@@ -96,5 +99,75 @@ interface WatchDailyDao {
         val existing = getForDay(profileId, dayEpoch)
         val total = (existing?.watchedSeconds ?: 0L) + deltaSeconds
         upsert(WatchDailyEntity(profileId = profileId, dayEpoch = dayEpoch, watchedSeconds = total))
+    }
+}
+
+@Dao
+interface VideoWatchStatsDao {
+    @Query("SELECT * FROM video_watch_stats ORDER BY watchedSeconds DESC, watchCount DESC")
+    suspend fun getAll(): List<VideoWatchStatsEntity>
+
+    @Query("SELECT * FROM video_watch_stats WHERE profileId = :profileId ORDER BY watchedSeconds DESC, watchCount DESC")
+    suspend fun getForProfile(profileId: Long): List<VideoWatchStatsEntity>
+
+    @Query("SELECT * FROM video_watch_stats WHERE profileId = :profileId AND videoId = :videoId")
+    suspend fun getEntry(profileId: Long, videoId: Long): VideoWatchStatsEntity?
+
+    @Query("SELECT * FROM video_watch_stats WHERE videoId = :videoId")
+    suspend fun getByVideoId(videoId: Long): List<VideoWatchStatsEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(entry: VideoWatchStatsEntity)
+
+    @Query("UPDATE video_watch_stats SET deletedAt = :deletedAt WHERE videoId = :videoId")
+    suspend fun markVideoDeleted(videoId: Long, deletedAt: Long)
+
+    @Query("UPDATE video_watch_stats SET videoTitle = :title WHERE videoId = :videoId")
+    suspend fun syncVideoTitle(videoId: Long, title: String)
+
+    @Query("SELECT * FROM video_watch_stats WHERE deletedAt IS NOT NULL AND deletedAt < :cutoffMillis")
+    suspend fun getExpiredDeleted(cutoffMillis: Long): List<VideoWatchStatsEntity>
+
+    @Query("DELETE FROM video_watch_stats WHERE deletedAt IS NOT NULL AND deletedAt < :cutoffMillis")
+    suspend fun deleteExpiredDeleted(cutoffMillis: Long)
+
+    @Query("SELECT COUNT(*) FROM video_watch_stats WHERE thumbnailPath = :path")
+    suspend fun countByThumbnailPath(path: String): Int
+
+    suspend fun recordPlayStart(profileId: Long, video: VideoEntity) {
+        val now = System.currentTimeMillis()
+        val existing = getEntry(profileId, video.id)
+        upsert(
+            VideoWatchStatsEntity(
+                profileId = profileId,
+                videoId = video.id,
+                videoTitle = video.title,
+                channelName = video.channelName,
+                thumbnailPath = video.thumbnailPath ?: existing?.thumbnailPath,
+                watchCount = (existing?.watchCount ?: 0) + 1,
+                watchedSeconds = existing?.watchedSeconds ?: 0L,
+                lastWatchedAt = now,
+                deletedAt = null
+            )
+        )
+    }
+
+    suspend fun addWatchedSeconds(profileId: Long, video: VideoEntity, deltaSeconds: Long) {
+        if (deltaSeconds <= 0) return
+        val now = System.currentTimeMillis()
+        val existing = getEntry(profileId, video.id)
+        upsert(
+            VideoWatchStatsEntity(
+                profileId = profileId,
+                videoId = video.id,
+                videoTitle = video.title,
+                channelName = video.channelName,
+                thumbnailPath = video.thumbnailPath ?: existing?.thumbnailPath,
+                watchCount = existing?.watchCount ?: 1,
+                watchedSeconds = (existing?.watchedSeconds ?: 0L) + deltaSeconds,
+                lastWatchedAt = now,
+                deletedAt = null
+            )
+        )
     }
 }

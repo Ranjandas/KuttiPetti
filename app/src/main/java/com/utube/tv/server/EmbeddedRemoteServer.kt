@@ -71,6 +71,19 @@ data class VideoDto(
 )
 
 @Serializable
+data class VideoWatchStatDto(
+    val profileId: Long,
+    val videoId: Long,
+    val title: String,
+    val channelName: String,
+    val watchCount: Int,
+    val watchedSeconds: Long,
+    val lastWatchedAt: Long,
+    val isDeleted: Boolean,
+    val hasThumbnail: Boolean
+)
+
+@Serializable
 data class StateDto(
     val profiles: List<ProfileDto>,
     val categories: List<String>,
@@ -79,6 +92,10 @@ data class StateDto(
     val autoplayNext: Boolean,
     val selectedTheme: String,
     val alwaysOnServer: Boolean,
+    val maxRepeatsPerSession: Int,
+    val watchTogetherEnabled: Boolean,
+    val watchTogetherAllVideos: Boolean,
+    val videoStats: List<VideoWatchStatDto>,
     val usedBytes: Long,
     val freeBytes: Long
 )
@@ -123,7 +140,10 @@ data class CategoryRequest(val name: String)
 data class SettingsRequest(
     val autoplayNext: Boolean? = null,
     val selectedTheme: String? = null,
-    val alwaysOnServer: Boolean? = null
+    val alwaysOnServer: Boolean? = null,
+    val maxRepeatsPerSession: Int? = null,
+    val watchTogetherEnabled: Boolean? = null,
+    val watchTogetherAllVideos: Boolean? = null
 )
 
 @Serializable
@@ -329,13 +349,17 @@ class EmbeddedRemoteServer(
                         ?: return@patch call.respond(HttpStatusCode.NotFound, ErrorDto("Video not found"))
                     val req = call.receive<VideoUpdateRequest>()
                     val updatedOwner = if (req.makeCommon) null else (req.ownerProfileId ?: existing.ownerProfileId)
+                    val updatedTitle = req.title?.takeIf { it.isNotBlank() } ?: existing.title
                     db.videoDao().update(
                         existing.copy(
-                            title = req.title?.takeIf { it.isNotBlank() } ?: existing.title,
+                            title = updatedTitle,
                             categoryName = req.categoryName?.takeIf { it.isNotBlank() } ?: existing.categoryName,
                             ownerProfileId = updatedOwner
                         )
                     )
+                    if (updatedTitle != existing.title) {
+                        db.videoWatchStatsDao().syncVideoTitle(id, updatedTitle)
+                    }
                     call.respond(HttpStatusCode.OK, mapOf("ok" to true))
                 }
 
@@ -345,7 +369,13 @@ class EmbeddedRemoteServer(
                     val existing = db.videoDao().getById(id)
                     if (existing != null) {
                         runCatching { File(existing.filePath).delete() }
-                        existing.thumbnailPath?.let { runCatching { File(it).delete() } }
+                        val hasStats = db.videoWatchStatsDao().getByVideoId(id).isNotEmpty()
+                        if (hasStats) {
+                            // Keep thumbnail + stats metadata for 30 days for the Extended Report
+                            db.videoWatchStatsDao().markVideoDeleted(id, System.currentTimeMillis())
+                        } else {
+                            existing.thumbnailPath?.let { runCatching { File(it).delete() } }
+                        }
                         db.videoDao().deleteById(id)
                     }
                     call.respond(HttpStatusCode.OK, mapOf("ok" to true))
@@ -354,8 +384,11 @@ class EmbeddedRemoteServer(
                 get("/api/videos/{id}/thumb") {
                     val id = call.parameters["id"]?.toLongOrNull()
                         ?: return@get call.respond(HttpStatusCode.BadRequest)
-                    val video = db.videoDao().getById(id)
-                    val file = video?.thumbnailPath?.let { File(it) }
+                    val thumbPath = db.videoDao().getById(id)?.thumbnailPath
+                        ?: db.videoWatchStatsDao().getByVideoId(id)
+                            .firstOrNull { !it.thumbnailPath.isNullOrBlank() }
+                            ?.thumbnailPath
+                    val file = thumbPath?.let { File(it) }
                     if (file != null && file.exists()) {
                         call.respondFile(file)
                     } else {
@@ -462,6 +495,9 @@ class EmbeddedRemoteServer(
                     val req = call.receive<SettingsRequest>()
                     req.autoplayNext?.let { settings.setAutoplayNext(it) }
                     req.selectedTheme?.let { settings.setTheme(it) }
+                    req.maxRepeatsPerSession?.let { settings.setMaxRepeatsPerSession(it) }
+                    req.watchTogetherEnabled?.let { settings.setWatchTogetherEnabled(it) }
+                    req.watchTogetherAllVideos?.let { settings.setWatchTogetherAllVideos(it) }
                     req.alwaysOnServer?.let { enabled ->
                         settings.setAlwaysOnServer(enabled)
                         if (enabled) {
@@ -536,6 +572,20 @@ class EmbeddedRemoteServer(
             )
         }
 
+        val videoStats = db.videoWatchStatsDao().getAll().map { s ->
+            VideoWatchStatDto(
+                profileId = s.profileId,
+                videoId = s.videoId,
+                title = s.videoTitle,
+                channelName = s.channelName,
+                watchCount = s.watchCount,
+                watchedSeconds = s.watchedSeconds,
+                lastWatchedAt = s.lastWatchedAt,
+                isDeleted = s.deletedAt != null,
+                hasThumbnail = !s.thumbnailPath.isNullOrBlank() && File(s.thumbnailPath).exists()
+            )
+        }
+
         return StateDto(
             profiles = profiles,
             categories = db.categoryDao().getAll().map { it.name },
@@ -544,6 +594,10 @@ class EmbeddedRemoteServer(
             autoplayNext = settings.autoplayNext.value,
             selectedTheme = settings.selectedTheme.value,
             alwaysOnServer = settings.alwaysOnServer.value,
+            maxRepeatsPerSession = settings.maxRepeatsPerSession.value,
+            watchTogetherEnabled = settings.watchTogetherEnabled.value,
+            watchTogetherAllVideos = settings.watchTogetherAllVideos.value,
+            videoStats = videoStats,
             usedBytes = storage.totalUsedBytes(),
             freeBytes = storage.usableBytes()
         )

@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -45,6 +46,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -127,6 +130,7 @@ fun ProfilePickerScreen(
     profiles: List<ProfileEntity>,
     todayMinutesMap: Map<Long, Long>,
     onSelectProfile: (ProfileEntity) -> Unit,
+    onSelectTogether: () -> Unit,
     onOpenReport: () -> Unit,
     onOpenParentQr: () -> Unit
 ) {
@@ -134,7 +138,10 @@ fun ProfilePickerScreen(
     var focusedAction by remember { mutableStateOf<String?>(null) }
     var holdingParent by remember { mutableStateOf(false) }
     val selectedThemeId by app.settings.selectedTheme.collectAsState()
+    val watchTogetherEnabled by app.settings.watchTogetherEnabled.collectAsState()
     val currentTheme = remember(selectedThemeId) { ParallaxTheme.fromId(selectedThemeId) }
+    val showTogetherCard = watchTogetherEnabled && profiles.size >= 2
+    val totalCards = profiles.size + if (showTogetherCard) 1 else 0
 
     Box(modifier = Modifier.fillMaxSize()) {
         EnchantedForestParallaxStage(targetOffsetX = parallaxX, theme = currentTheme, showBottomScrim = true)
@@ -236,8 +243,8 @@ fun ProfilePickerScreen(
                             .width(196.dp)
                             .onFocusChanged {
                                 focused = it.isFocused
-                                if (it.isFocused && profiles.size > 1) {
-                                    parallaxX = (idx.toFloat() / (profiles.size - 1) - 0.5f) * 1.4f
+                                if (it.isFocused && totalCards > 1) {
+                                    parallaxX = (idx.toFloat() / (totalCards - 1) - 0.5f) * 1.4f
                                 }
                             }
                             .focusable()
@@ -273,6 +280,68 @@ fun ProfilePickerScreen(
                         }
                     }
                 }
+
+                if (showTogetherCard) {
+                    var focused by remember { mutableStateOf(false) }
+                    val togetherIdx = profiles.size
+                    val previewProfiles = profiles.take(3)
+                    Surface(
+                        color = Color.Black.copy(alpha = if (focused) 0.72f else 0.50f),
+                        shape = RoundedCornerShape(20.dp),
+                        border = BorderStroke(
+                            width = if (focused) 3.dp else 1.5.dp,
+                            color = if (focused) Color(0xFFFDE047) else Color(0xFF34D399).copy(alpha = 0.65f)
+                        ),
+                        modifier = Modifier
+                            .width(196.dp)
+                            .onFocusChanged {
+                                focused = it.isFocused
+                                if (it.isFocused && totalCards > 1) {
+                                    parallaxX = (togetherIdx.toFloat() / (totalCards - 1) - 0.5f) * 1.4f
+                                }
+                            }
+                            .focusable()
+                            .clickable { onSelectTogether() }
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(18.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.height(84.dp).fillMaxWidth()
+                            ) {
+                                val avatarSize = if (previewProfiles.size == 2) 56.dp else 46.dp
+                                val step = if (previewProfiles.size == 2) 34.dp else 28.dp
+                                val startOffset = -step * (previewProfiles.size - 1) / 2f
+                                previewProfiles.forEachIndexed { i, p ->
+                                    Box(modifier = Modifier.offset(x = startOffset + step * i)) {
+                                        ProfileAvatar(p, size = avatarSize)
+                                    }
+                                }
+                            }
+                            Text("Together", color = Color.White, fontSize = 20.sp, fontFamily = FredokaFont, fontWeight = FontWeight.Bold)
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = "All ${profiles.size} kids",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF6EE7B7)
+                                )
+                                Text(
+                                    text = "Counts for each kid",
+                                    fontSize = 10.sp,
+                                    color = Color.White.copy(alpha = 0.72f)
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -281,7 +350,8 @@ fun ProfilePickerScreen(
 @Composable
 fun HomeScreen(
     app: UTubeApp,
-    profile: ProfileEntity,
+    activeProfiles: List<ProfileEntity>,
+    isTogether: Boolean,
     categories: List<String>,
     videos: List<VideoEntity>,
     todayMinutes: Long,
@@ -290,18 +360,45 @@ fun HomeScreen(
     onOpenReport: () -> Unit,
     onOpenParentQr: () -> Unit
 ) {
+    val primaryProfile = activeProfiles.first()
+    val activeProfileIds = remember(activeProfiles) { activeProfiles.map { it.id } }
+    val profileNameMap = remember(activeProfiles) { activeProfiles.associate { it.id to it.name } }
+
     var selectedCategory by remember { mutableStateOf("All") }
     var parallaxX by remember { mutableFloatStateOf(0f) }
     var focusedAction by remember { mutableStateOf<String?>(null) }
     var holdingParent by remember { mutableStateOf(false) }
     val selectedThemeId by app.settings.selectedTheme.collectAsState()
+    val maxRepeats by app.settings.maxRepeatsPerSession.collectAsState()
+    val sessionPlayCounts by app.sessionPlayCounts.collectAsState()
     val currentTheme = remember(selectedThemeId) { ParallaxTheme.fromId(selectedThemeId) }
 
-    val filtered = remember(videos, selectedCategory) {
+    LaunchedEffect(Unit) {
+        app.ensureSessionRepeatDayCurrent()
+    }
+
+    val categoryFiltered = remember(videos, selectedCategory) {
         if (selectedCategory == "All") videos
         else videos.filter { it.categoryName.equals(selectedCategory, ignoreCase = true) }
     }
+    val filtered = remember(categoryFiltered, maxRepeats, sessionPlayCounts, activeProfileIds) {
+        if (maxRepeats <= 0) categoryFiltered
+        else categoryFiltered.filter { video ->
+            activeProfileIds.none { pid -> (sessionPlayCounts[pid to video.id] ?: 0) >= maxRepeats }
+        }
+    }
+    val hiddenByRepeatCount = (categoryFiltered.size - filtered.size).coerceAtLeast(0)
     val allTabs = remember(categories) { listOf("All") + categories }
+
+    val firstVideoFocusRequester = remember { FocusRequester() }
+    var hasRequestedInitialVideoFocus by remember(activeProfileIds, isTogether) { mutableStateOf(false) }
+    LaunchedEffect(filtered.isNotEmpty(), hasRequestedInitialVideoFocus) {
+        if (filtered.isNotEmpty() && !hasRequestedInitialVideoFocus) {
+            hasRequestedInitialVideoFocus = true
+            delay(50)
+            runCatching { firstVideoFocusRequester.requestFocus() }
+        }
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         EnchantedForestParallaxStage(targetOffsetX = parallaxX, theme = currentTheme, showBottomScrim = true)
@@ -326,16 +423,28 @@ fun HomeScreen(
                     Surface(
                         color = Color.Black.copy(alpha = 0.50f),
                         shape = CircleShape,
-                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.30f)),
+                        border = BorderStroke(
+                            1.dp,
+                            if (isTogether) Color(0xFF34D399).copy(alpha = 0.7f) else Color.White.copy(alpha = 0.30f)
+                        ),
                         modifier = Modifier.clickable { onSwitchProfile() }
                     ) {
                         Row(
-                            modifier = Modifier.padding(start = 4.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
+                            modifier = Modifier.padding(start = 6.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            ProfileAvatar(profile, size = 30.dp)
-                            Text(profile.name, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            if (isTogether) {
+                                Row(horizontalArrangement = Arrangement.spacedBy((-8).dp)) {
+                                    activeProfiles.take(3).forEach { p ->
+                                        ProfileAvatar(p, size = 26.dp)
+                                    }
+                                }
+                                Text("Together", color = Color(0xFF6EE7B7), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            } else {
+                                ProfileAvatar(primaryProfile, size = 30.dp)
+                                Text(primaryProfile.name, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            }
                             Text("▾", color = Color.White.copy(alpha = 0.7f), fontSize = 11.sp)
                         }
                     }
@@ -407,8 +516,18 @@ fun HomeScreen(
                         .padding(horizontal = 32.dp),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
+                    val railTitle = buildString {
+                        if (isTogether) {
+                            append("Watching Together (${filtered.size})")
+                        } else {
+                            append("${primaryProfile.name}'s Videos & Common Favorites (${filtered.size})")
+                        }
+                        if (hiddenByRepeatCount > 0) {
+                            append(" · $hiddenByRepeatCount resting")
+                        }
+                    }
                     Text(
-                        text = "${profile.name}'s Videos & Common Favorites (${filtered.size})",
+                        text = railTitle,
                         style = TextStyle(
                             fontFamily = FredokaFont,
                             fontSize = 18.sp,
@@ -441,17 +560,31 @@ fun HomeScreen(
                             modifier = Modifier.padding(24.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            Text(
-                                "No videos yet in \"$selectedCategory\"",
-                                color = Color.White,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                "Long-press \"🔒 Parent\" to open the QR code and add YouTube videos from your phone.",
-                                color = Color.White.copy(alpha = 0.78f),
-                                fontSize = 12.sp
-                            )
+                            if (hiddenByRepeatCount > 0) {
+                                Text(
+                                    "All videos in \"$selectedCategory\" are resting for today ($maxRepeats× limit reached)",
+                                    color = Color(0xFFFDE68A),
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    "Pick another category or take a fun outdoor break!",
+                                    color = Color.White.copy(alpha = 0.78f),
+                                    fontSize = 12.sp
+                                )
+                            } else {
+                                Text(
+                                    "No videos yet in \"$selectedCategory\"",
+                                    color = Color.White,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    "Long-press \"🔒 Parent\" to open the QR code and add YouTube videos from your phone.",
+                                    color = Color.White.copy(alpha = 0.78f),
+                                    fontSize = 12.sp
+                                )
+                            }
                         }
                     }
                 } else {
@@ -460,9 +593,11 @@ fun HomeScreen(
                         horizontalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
                         itemsIndexed(filtered, key = { _, v -> v.id }) { idx, video ->
+                            val ownerLabel = video.ownerProfileId?.let { profileNameMap[it] } ?: primaryProfile.name
                             VideoCard(
                                 video = video,
-                                profileName = profile.name,
+                                profileName = ownerLabel,
+                                modifier = if (idx == 0) Modifier.focusRequester(firstVideoFocusRequester) else Modifier,
                                 onFocused = {
                                     parallaxX = if (filtered.size <= 1) 0f
                                     else (idx.toFloat() / (filtered.size - 1) - 0.5f) * 1.6f
@@ -477,7 +612,7 @@ fun HomeScreen(
 
         val homeCaption = when {
             holdingParent -> "🔓 Keep holding..."
-            focusedAction == "report" -> "Watch Report · ${TimeUtils.formatMinutes(todayMinutes)} today"
+            focusedAction == "report" -> if (isTogether) "Watch Report · All kids" else "Watch Report · ${TimeUtils.formatMinutes(todayMinutes)} today"
             focusedAction == "parent" -> "Hold OK for Parent"
             else -> null
         }
@@ -496,6 +631,7 @@ fun HomeScreen(
 private fun VideoCard(
     video: VideoEntity,
     profileName: String,
+    modifier: Modifier = Modifier,
     onFocused: () -> Unit,
     onClick: () -> Unit
 ) {
@@ -511,7 +647,7 @@ private fun VideoCard(
             width = if (focused) 3.dp else 1.dp,
             color = if (focused) Color(0xFFFDE047) else Color.White.copy(alpha = 0.25f)
         ),
-        modifier = Modifier
+        modifier = modifier
             .width(232.dp)
             .onFocusChanged {
                 focused = it.isFocused
@@ -802,7 +938,7 @@ private fun StatTile(label: String, value: String, valueColor: Color, modifier: 
 @Composable
 fun VideoPlayerScreen(
     app: UTubeApp,
-    profileId: Long,
+    profileIds: List<Long>,
     queue: List<VideoEntity>,
     startVideo: VideoEntity,
     onExit: () -> Unit
@@ -810,6 +946,7 @@ fun VideoPlayerScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val autoplayNext by app.settings.autoplayNext.collectAsState()
+    val maxRepeats by app.settings.maxRepeatsPerSession.collectAsState()
     var currentVideo by remember { mutableStateOf(startVideo) }
 
     val exoPlayer = remember {
@@ -822,30 +959,50 @@ fun VideoPlayerScreen(
         exoPlayer.setMediaItem(MediaItem.fromUri(File(currentVideo.filePath).toURI().toString()))
         exoPlayer.prepare()
         exoPlayer.playWhenReady = true
+
+        // Record play start in session repeat counter and persistent per-video watch stats
+        app.recordSessionPlay(profileIds, currentVideo.id)
+        for (pid in profileIds) {
+            app.database.videoWatchStatsDao().recordPlayStart(pid, currentVideo)
+        }
     }
 
-    // Track real watch time every 5 seconds into Room
-    LaunchedEffect(exoPlayer, profileId) {
+    // Track real watch time every 5 seconds into Room (daily quota + per-video stats for all active kids)
+    LaunchedEffect(exoPlayer, profileIds, currentVideo.id) {
         while (true) {
             delay(5000)
             if (exoPlayer.isPlaying) {
-                app.database.watchDailyDao().addSeconds(
-                    profileId = profileId,
-                    dayEpoch = LocalDate.now().toEpochDay(),
-                    deltaSeconds = 5L
-                )
+                val todayEpoch = LocalDate.now().toEpochDay()
+                for (pid in profileIds) {
+                    app.database.watchDailyDao().addSeconds(
+                        profileId = pid,
+                        dayEpoch = todayEpoch,
+                        deltaSeconds = 5L
+                    )
+                    app.database.videoWatchStatsDao().addWatchedSeconds(
+                        profileId = pid,
+                        video = currentVideo,
+                        deltaSeconds = 5L
+                    )
+                }
             }
         }
     }
 
-    DisposableEffect(exoPlayer, autoplayNext, queue, currentVideo) {
+    DisposableEffect(exoPlayer, autoplayNext, maxRepeats, queue, currentVideo) {
         val listener = object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
                 if (state == Player.STATE_ENDED) {
                     if (autoplayNext) {
                         val idx = queue.indexOfFirst { it.id == currentVideo.id }
-                        if (idx >= 0 && idx + 1 < queue.size) {
-                            currentVideo = queue[idx + 1]
+                        val counts = app.sessionPlayCounts.value
+                        val nextVideo = if (idx >= 0) {
+                            queue.drop(idx + 1).firstOrNull { candidate ->
+                                maxRepeats <= 0 || profileIds.none { pid -> (counts[pid to candidate.id] ?: 0) >= maxRepeats }
+                            }
+                        } else null
+                        if (nextVideo != null) {
+                            currentVideo = nextVideo
                         } else {
                             scope.launch { onExit() }
                         }

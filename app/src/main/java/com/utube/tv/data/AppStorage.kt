@@ -20,6 +20,17 @@ class AppSettings(context: Context) {
     private val _alwaysOnServer = MutableStateFlow(prefs.getBoolean(KEY_ALWAYS_ON_SERVER, true))
     val alwaysOnServer: StateFlow<Boolean> = _alwaysOnServer.asStateFlow()
 
+    /** 0 = unlimited; >0 = max times a video can be played per day/app session before hiding */
+    private val _maxRepeatsPerSession = MutableStateFlow(prefs.getInt(KEY_MAX_REPEATS, 0))
+    val maxRepeatsPerSession: StateFlow<Int> = _maxRepeatsPerSession.asStateFlow()
+
+    private val _watchTogetherEnabled = MutableStateFlow(prefs.getBoolean(KEY_WATCH_TOGETHER, false))
+    val watchTogetherEnabled: StateFlow<Boolean> = _watchTogetherEnabled.asStateFlow()
+
+    /** false = Common videos only (default); true = All videos */
+    private val _watchTogetherAllVideos = MutableStateFlow(prefs.getBoolean(KEY_WATCH_TOGETHER_ALL, false))
+    val watchTogetherAllVideos: StateFlow<Boolean> = _watchTogetherAllVideos.asStateFlow()
+
     private val _parentPin = MutableStateFlow(ensureParentPin())
     val parentPin: StateFlow<String> = _parentPin.asStateFlow()
 
@@ -65,6 +76,22 @@ class AppSettings(context: Context) {
         _alwaysOnServer.value = enabled
     }
 
+    fun setMaxRepeatsPerSession(limit: Int) {
+        val clamped = limit.coerceIn(0, 20)
+        prefs.edit().putInt(KEY_MAX_REPEATS, clamped).apply()
+        _maxRepeatsPerSession.value = clamped
+    }
+
+    fun setWatchTogetherEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_WATCH_TOGETHER, enabled).apply()
+        _watchTogetherEnabled.value = enabled
+    }
+
+    fun setWatchTogetherAllVideos(allVideos: Boolean) {
+        prefs.edit().putBoolean(KEY_WATCH_TOGETHER_ALL, allVideos).apply()
+        _watchTogetherAllVideos.value = allVideos
+    }
+
     /**
      * Generates a fresh 4-digit PIN and rotates the auth token (revoking previously paired browsers).
      */
@@ -92,6 +119,9 @@ class AppSettings(context: Context) {
         private const val KEY_AUTOPLAY = "autoplay_next"
         private const val KEY_THEME = "selected_theme"
         private const val KEY_ALWAYS_ON_SERVER = "always_on_server"
+        private const val KEY_MAX_REPEATS = "max_repeats_per_session"
+        private const val KEY_WATCH_TOGETHER = "watch_together_enabled"
+        private const val KEY_WATCH_TOGETHER_ALL = "watch_together_all_videos"
         private const val KEY_PARENT_PIN = "parent_pin"
         private const val KEY_AUTH_TOKEN = "auth_token"
     }

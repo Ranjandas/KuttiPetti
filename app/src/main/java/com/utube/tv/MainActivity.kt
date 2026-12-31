@@ -20,9 +20,14 @@ import java.time.LocalDate
 
 sealed interface Screen {
     data object ProfilePicker : Screen
-    data class Home(val profileId: Long) : Screen
-    data class WatchReport(val profileId: Long) : Screen
-    data class Player(val profileId: Long, val video: VideoEntity, val queue: List<VideoEntity>) : Screen
+    data class Home(val activeProfileIds: List<Long>, val isTogether: Boolean = false) : Screen
+    data class WatchReport(val profileId: Long, val returnToTogether: Boolean = false) : Screen
+    data class Player(
+        val activeProfileIds: List<Long>,
+        val isTogether: Boolean,
+        val video: VideoEntity,
+        val queue: List<VideoEntity>
+    ) : Screen
 }
 
 class MainActivity : ComponentActivity() {
@@ -67,12 +72,16 @@ class MainActivity : ComponentActivity() {
                     showAboutQr -> showAboutQr = false
                     currentScreen is Screen.Player -> {
                         val s = currentScreen as Screen.Player
-                        currentScreen = Screen.Home(s.profileId)
+                        currentScreen = Screen.Home(s.activeProfileIds, s.isTogether)
                     }
                     currentScreen is Screen.WatchReport -> {
                         val s = currentScreen as Screen.WatchReport
-                        val target = profiles.firstOrNull { it.id == s.profileId }
-                        currentScreen = if (target != null) Screen.Home(target.id) else Screen.ProfilePicker
+                        currentScreen = if (s.returnToTogether && profiles.size >= 2) {
+                            Screen.Home(profiles.map { it.id }, isTogether = true)
+                        } else {
+                            val target = profiles.firstOrNull { it.id == s.profileId }
+                            if (target != null) Screen.Home(listOf(target.id)) else Screen.ProfilePicker
+                        }
                     }
                     currentScreen is Screen.Home -> currentScreen = Screen.ProfilePicker
                     // ProfilePicker: intentionally ignore Back so kids stay inside KuttiPetti
@@ -86,7 +95,12 @@ class MainActivity : ComponentActivity() {
                         profiles = profiles,
                         todayMinutesMap = todayMinutesMap,
                         onSelectProfile = { profile ->
-                            currentScreen = Screen.Home(profile.id)
+                            currentScreen = Screen.Home(listOf(profile.id), isTogether = false)
+                        },
+                        onSelectTogether = {
+                            if (profiles.size >= 2) {
+                                currentScreen = Screen.Home(profiles.map { it.id }, isTogether = true)
+                            }
                         },
                         onOpenReport = {
                             val firstId = profiles.firstOrNull()?.id ?: 0L
@@ -97,25 +111,46 @@ class MainActivity : ComponentActivity() {
                 }
 
                 is Screen.Home -> {
-                    val activeProfile = profiles.firstOrNull { it.id == screen.profileId } ?: profiles.firstOrNull()
-                    if (activeProfile == null) {
+                    val watchTogetherAllVideos by app.settings.watchTogetherAllVideos.collectAsState()
+                    val activeProfiles = if (screen.isTogether) {
+                        profiles
+                    } else {
+                        val single = profiles.firstOrNull { it.id == screen.activeProfileIds.firstOrNull() }
+                            ?: profiles.firstOrNull()
+                        listOfNotNull(single)
+                    }
+
+                    if (activeProfiles.isEmpty() || (screen.isTogether && activeProfiles.size < 2)) {
                         currentScreen = Screen.ProfilePicker
                     } else {
-                        val videos by remember(activeProfile.id) {
-                            app.database.videoDao().observeForProfile(activeProfile.id)
+                        val primaryId = activeProfiles.first().id
+                        val videos by remember(screen.isTogether, primaryId, watchTogetherAllVideos) {
+                            when {
+                                screen.isTogether && watchTogetherAllVideos -> app.database.videoDao().observeAll()
+                                screen.isTogether -> app.database.videoDao().observeCommon()
+                                else -> app.database.videoDao().observeForProfile(primaryId)
+                            }
                         }.collectAsState(initial = emptyList())
 
                         HomeScreen(
                             app = app,
-                            profile = activeProfile,
+                            activeProfiles = activeProfiles,
+                            isTogether = screen.isTogether,
                             categories = categories.map { it.name },
                             videos = videos,
-                            todayMinutes = todayMinutesMap[activeProfile.id] ?: 0L,
+                            todayMinutes = todayMinutesMap[primaryId] ?: 0L,
                             onSwitchProfile = { currentScreen = Screen.ProfilePicker },
                             onPlayVideo = { video, queue ->
-                                currentScreen = Screen.Player(activeProfile.id, video, queue)
+                                currentScreen = Screen.Player(
+                                    activeProfileIds = activeProfiles.map { it.id },
+                                    isTogether = screen.isTogether,
+                                    video = video,
+                                    queue = queue
+                                )
                             },
-                            onOpenReport = { currentScreen = Screen.WatchReport(activeProfile.id) },
+                            onOpenReport = {
+                                currentScreen = Screen.WatchReport(primaryId, returnToTogether = screen.isTogether)
+                            },
                             onOpenParentQr = { showAboutQr = true }
                         )
                     }
@@ -127,8 +162,12 @@ class MainActivity : ComponentActivity() {
                         profiles = profiles,
                         initialProfileId = screen.profileId,
                         onBack = {
-                            val target = profiles.firstOrNull { it.id == screen.profileId }
-                            currentScreen = if (target != null) Screen.Home(target.id) else Screen.ProfilePicker
+                            currentScreen = if (screen.returnToTogether && profiles.size >= 2) {
+                                Screen.Home(profiles.map { it.id }, isTogether = true)
+                            } else {
+                                val target = profiles.firstOrNull { it.id == screen.profileId }
+                                if (target != null) Screen.Home(listOf(target.id)) else Screen.ProfilePicker
+                            }
                         }
                     )
                 }
@@ -136,10 +175,10 @@ class MainActivity : ComponentActivity() {
                 is Screen.Player -> {
                     VideoPlayerScreen(
                         app = app,
-                        profileId = screen.profileId,
+                        profileIds = screen.activeProfileIds,
                         queue = screen.queue,
                         startVideo = screen.video,
-                        onExit = { currentScreen = Screen.Home(screen.profileId) }
+                        onExit = { currentScreen = Screen.Home(screen.activeProfileIds, screen.isTogether) }
                     )
                 }
             }
