@@ -72,6 +72,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
@@ -948,9 +949,11 @@ fun VideoPlayerScreen(
     val autoplayNext by app.settings.autoplayNext.collectAsState()
     val maxRepeats by app.settings.maxRepeatsPerSession.collectAsState()
     var currentVideo by remember { mutableStateOf(startVideo) }
+    var isPlaying by remember { mutableStateOf(false) }
 
     val exoPlayer = remember {
         ExoPlayer.Builder(context).build().apply {
+            setWakeMode(C.WAKE_MODE_LOCAL)
             playWhenReady = true
         }
     }
@@ -991,6 +994,10 @@ fun VideoPlayerScreen(
 
     DisposableEffect(exoPlayer, autoplayNext, maxRepeats, queue, currentVideo) {
         val listener = object : Player.Listener {
+            override fun onIsPlayingChanged(playing: Boolean) {
+                isPlaying = playing
+            }
+
             override fun onPlaybackStateChanged(state: Int) {
                 if (state == Player.STATE_ENDED) {
                     if (autoplayNext) {
@@ -1029,7 +1036,11 @@ fun VideoPlayerScreen(
                     player = exoPlayer
                     useController = true
                     controllerShowTimeoutMs = 3000
+                    keepScreenOn = isPlaying
                 }
+            },
+            update = { playerView ->
+                playerView.keepScreenOn = isPlaying
             },
             modifier = Modifier.fillMaxSize()
         )
