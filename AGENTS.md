@@ -10,6 +10,7 @@ Android TV app (**KuttiPetti** / കുട്ടിപ്പെട്ടി — 
   - ADB: `./build.sh adb <args...>`
 - **Secrets & Toolchain**: Never search, list, or read `.toolchain/` (contains JDK, SDK, Gradle cache, and signing keystore/credentials).
 - **Target Device**: Google TV Streamer (`armeabi-v7a`, `192.168.4.48:5555`). Always check `dumpsys audio | grep 'state:started'` before reinstalling so active kids' playback isn't interrupted.
+- **Git Workflow**: Never push directly to `main`. Create a feature/fix branch, open a PR, and squash-merge it into `main` (delete the branch after merging).
 - **Releases**: Push a `v*` tag to trigger `.github/workflows/release.yml` (`v0.*` tags auto-mark as pre-releases). Release signing uses GitHub secrets (`KEYSTORE_BASE64`, `RELEASE_STORE_PASSWORD`, `RELEASE_KEY_ALIAS`, `RELEASE_KEY_PASSWORD`).
 - **Response Style**: Be concise, use micro-edits over full-file rewrites, and pipe verbose Gradle/logcat commands through `tail`.
 
